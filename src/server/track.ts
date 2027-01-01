@@ -1,29 +1,57 @@
 import { exports } from 'cloudflare:workers'
 import { isbot } from 'isbot'
-import type { Hit } from './site'
+import { z } from 'zod'
+import { channelOf } from './channel'
+import type { Sender } from './site'
+import { HOUR } from './time'
 import { parseUserAgent } from './user-agent'
 
 const MAX_BODY = 16_000
 const MAX_PROPS = 4_000
 
+const Event = z.object({
+  id: z.string().max(64).optional().catch(undefined),
+  name: z.string().min(1).transform((name) => name.slice(0, 100)),
+  url: z.string().catch(''),
+  referrer: z.string().catch(''),
+  props: z.record(z.string(), z.unknown()).nullish().catch(null),
+  revenue: z.number().nullish().catch(null),
+  currency: z
+    .string()
+    .regex(/^[a-z]{3}$/i)
+    .transform((code) => code.toUpperCase())
+    .nullish()
+    .catch(null),
+})
+const ms = z.number().min(0).max(600_000).optional().catch(undefined)
+const Engagement = z.object({
+  view: z.int().positive(),
+  engaged: z.number().min(0).catch(0),
+  scroll: z.number().min(0).catch(0),
+  vitals: z
+    .object({ lcp: ms, inp: ms, fcp: ms, ttfb: ms, cls: z.number().min(0).max(100).optional().catch(undefined) })
+    .nullish()
+    .catch(null),
+})
+
 /**
- * POST /api/track?site=ID: takes one event from public/s.js, as JSON:
- * `{ id, name, url, referrer, props }`. A page view is an event named "pageview".
+ * POST /api/track?site=ID: takes one message from public/s.js, as JSON.
  *
- * The script sends it as plain text, so browsers don't ask for permission first
- * (a CORS preflight), which would double the requests.
+ * - `{ id, name, url, referrer, props, revenue, currency }`: an event. A page view is
+ *   an event named "pageview", and is answered with `{ view }`, its id.
+ * - `{ view, engaged, scroll, vitals }`: what was measured while that page was open.
+ *
+ * The script sends plain text, so browsers don't ask for permission first (a CORS
+ * preflight), which would double the requests.
  */
 export async function handleTrack(request: Request): Promise<Response> {
-  const reply = (status: number) =>
-    new Response(null, {
-      status,
-      headers: { 'access-control-allow-origin': '*', 'cache-control': 'no-store' },
-    })
+  const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' }
+  const reply = (status: number) => new Response(null, { status, headers })
   if (request.method !== 'POST') return reply(405)
 
   const siteId = new URL(request.url).searchParams.get('site')
-  const originUrl = parseUrl(request.headers.get('origin'))
-  if (!siteId || !/^[a-f0-9]{12}$/.test(siteId) || !originUrl) return reply(403)
+  const origin = parseUrl(request.headers.get('origin'))
+  if (!siteId || !/^[a-f0-9]{12}$/.test(siteId) || !origin) return reply(403)
 
   const userAgent = request.headers.get('user-agent') ?? ''
   // Bots get the same answer as people, so they have nothing to work around.
@@ -31,71 +59,102 @@ export async function handleTrack(request: Request): Promise<Response> {
 
   const body = await request.text()
   if (body.length > MAX_BODY) return reply(413)
-  const event = parseEvent(body)
-  if (!event) return reply(400)
-
-  const page = parseUrl(event.url, originUrl.origin)
-  const query = page?.searchParams
-  const hit: Hit = {
-    id: event.id,
-    originHost: stripWww(originUrl.hostname),
-    name: event.name.slice(0, 100),
-    // Without the query: it can hold personal data, and splits one page into many.
-    path: (page?.pathname ?? '/').slice(0, 500),
-    props: cleanProps(event.props),
-    referrerHost: clean(stripWww(parseUrl(event.referrer)?.hostname ?? '')),
-    utm: {
-      source: clean(query?.get('utm_source') ?? query?.get('ref')),
-      medium: clean(query?.get('utm_medium')),
-      campaign: clean(query?.get('utm_campaign')),
-    },
-    country: clean(request.cf?.country as string | undefined),
-    ...parseUserAgent(userAgent),
-    ip: request.headers.get('cf-connecting-ip') ?? '',
-    userAgent,
-  }
-
-  const isAccepted = await exports.Site.getByName(siteId).track(hit)
-  return reply(isAccepted ? 204 : 403)
-}
-
-function parseEvent(body: string) {
   let json: unknown
   try {
     json = JSON.parse(body)
   } catch {
-    return null
+    return reply(400)
   }
-  if (!isRecord(json) || typeof json.name !== 'string' || !json.name) return null
-  const { id, url, referrer, props } = json
-  return {
-    id: typeof id === 'string' && id.length <= 64 ? id : undefined,
-    name: json.name,
-    url,
+
+  const site = exports.Site.getByName(siteId)
+  const sender: Sender = {
+    originHost: stripWww(origin.hostname),
+    ip: request.headers.get('cf-connecting-ip') ?? '',
+    userAgent,
+  }
+
+  const engagement = Engagement.safeParse(json)
+  if (engagement.success) {
+    const { view, engaged, scroll, vitals } = engagement.data
+    const isAccepted = await site.engage({
+      ...sender,
+      view,
+      engagedMs: Math.round(Math.min(engaged, 6 * HOUR)),
+      scroll: Math.round(Math.min(scroll, 100)),
+      vitals: cleanVitals(vitals),
+    })
+    return reply(isAccepted ? 204 : 403)
+  }
+
+  const event = Event.safeParse(json)
+  if (!event.success) return reply(400)
+  const { id, name, props, revenue, currency } = event.data
+  const page = parseUrl(event.data.url, origin.origin)
+  const query = (key: string) => clean(page?.searchParams.get(key))
+  const referrerHost = clean(stripWww(parseUrl(event.data.referrer)?.hostname ?? ''))
+  const referrer = referrerHost === sender.originHost ? null : referrerHost
+  const source = query('utm_source') ?? query('ref') ?? referrer
+  const medium = query('utm_medium')
+
+  const eventId = await site.track({
+    ...sender,
+    id,
+    name,
+    // Without the query: it can hold personal data, and splits one page into many.
+    path: (page?.pathname ?? '/').slice(0, 500),
+    props: cleanProps(props),
+    // An amount without a currency can't be added to anything.
+    revenue: currency ? (revenue ?? null) : null,
+    currency: revenue == null ? null : (currency ?? null),
+    source,
+    channel: channelOf(source, medium),
     referrer,
-    props: isRecord(props) ? props : {},
+    medium,
+    campaign: query('utm_campaign'),
+    term: query('utm_term'),
+    content: query('utm_content'),
+    ...placeOf(request.cf),
+    ...parseUserAgent(userAgent),
+  })
+  if (eventId === null) return reply(403)
+  return name === 'pageview' && eventId
+    ? Response.json({ view: eventId }, { headers })
+    : reply(204)
+}
+
+/** Places are named in full, as there's an Austin in many countries. */
+function placeOf(cf: Request['cf']) {
+  const { country, region, city } = (cf ?? {}) as Record<string, string | undefined>
+  const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(', ')
+  return {
+    country: clean(country),
+    region: region ? clean(join(region, country)) : null,
+    city: city ? clean(join(city, region, country)) : null,
   }
 }
 
-function cleanProps(props: Record<string, unknown>) {
-  if (Object.keys(props).length === 0) return null
+function cleanProps(props: Record<string, unknown> | null | undefined) {
+  if (!props || Object.keys(props).length === 0) return null
   const json = JSON.stringify(props)
   // Half a JSON object is of no use, so a too large one is left out.
   return json.length > MAX_PROPS ? null : json
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+/** Whole numbers: ms, and thousandths for the layout shift (CLS), which is mostly below 1. */
+function cleanVitals(vitals: z.infer<typeof Engagement>['vitals']) {
+  if (!vitals) return null
+  const entries = Object.entries(vitals)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => [key, Math.round(key === 'cls' ? value! * 1000 : value!)])
+  return entries.length ? JSON.stringify(Object.fromEntries(entries)) : null
 }
 
-function parseUrl(value: unknown, base?: string) {
-  return typeof value === 'string' && value ? URL.parse(value, base) : null
+function parseUrl(value: string | null, base?: string) {
+  return value ? URL.parse(value, base) : null
 }
-
 function stripWww(host: string) {
   return host.replace(/^www\./, '')
 }
-
 function clean(value: string | null | undefined) {
   return value?.trim().slice(0, 200) || null
 }

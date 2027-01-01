@@ -28,6 +28,7 @@
     "embla-carousel-react": "^8.6.0",
     "hast-util-to-jsx-runtime": "^2.3.7",
     "isbot": "^5.2.11",
+    "jose": "^6.3.1",
     "match-sorter": "^8.4.8",
     "motion": "^15.0.4",
     "react": "^19.2.0",
@@ -36,7 +37,8 @@
     "react-resizable-panels": "^4.28.2",
     "shiki": "^4.8.3",
     "tailwind-merge": "^3.7.3",
-    "tailwindcss": "^4.1.18"
+    "tailwindcss": "^4.1.18",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.2.3",

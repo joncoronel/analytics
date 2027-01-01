@@ -1,0 +1,141 @@
+import { z } from 'zod'
+
+/** What a visit can be broken down by and filtered on, and its column. */
+export const SESSION_COLUMNS = {
+  source: 'source',
+  channel: 'channel',
+  referrer: 'referrer',
+  medium: 'medium',
+  campaign: 'campaign',
+  term: 'term',
+  content: 'content',
+  country: 'country',
+  region: 'region',
+  city: 'city',
+  browser: 'browser',
+  os: 'os',
+  device: 'device',
+  entry: 'entry_path',
+  exit: 'exit_path',
+} as const
+
+export type SessionDimension = keyof typeof SESSION_COLUMNS
+const SESSION_DIMENSIONS = Object.keys(SESSION_COLUMNS) as [SessionDimension, ...SessionDimension[]]
+
+/** `missing_page` lists the addresses that gave a 404. */
+export const Dimension = z.enum([...SESSION_DIMENSIONS, 'page', 'event', 'missing_page'])
+export type Dimension = z.infer<typeof Dimension>
+
+/**
+ * Keeps whole visits. A filter on a page, event or property keeps the visits in
+ * which it happened, with everything else those visitors did in them. More values
+ * in one filter mean "any of these"; more filters must all hold.
+ */
+export const Filter = z.object({
+  dimension: z.enum([...SESSION_DIMENSIONS, 'page', 'event', 'property']),
+  /** The property's name, when `dimension` is "property". */
+  key: z.string().max(100).optional(),
+  operator: z.enum(['is', 'is_not', 'contains', 'contains_not']).default('is'),
+  values: z.array(z.string().max(500)).min(1).max(50),
+})
+export type Filter = z.infer<typeof Filter>
+
+/** Days are those of the site's time zone, and `to` is included. */
+export const Period = z.union([
+  z.enum(['today', 'yesterday', '7d', '30d', '90d', 'month', 'last_month', 'year', '12mo', 'all']),
+  z
+    .object({ from: z.iso.date(), to: z.iso.date() })
+    .refine(({ from, to }) => from <= to, 'from must not be after to'),
+])
+export type Period = z.infer<typeof Period>
+
+export const Query = z.object({
+  period: Period.default('30d'),
+  filters: z.array(Filter).max(10).default([]),
+})
+export type Query = z.infer<typeof Query>
+
+const Compare = z.enum(['previous', 'year']).nullable().default(null)
+export type Compare = z.infer<typeof Compare>
+
+export const Interval = z.enum(['hour', 'day', 'week', 'month'])
+export type Interval = z.infer<typeof Interval>
+
+export const OverviewInput = z.object({
+  query: Query.prefault({}),
+  compare: Compare,
+  /** Left out: hours up to 2 days, days up to 92 days, and months beyond. */
+  interval: Interval.optional(),
+})
+export const BreakdownInput = z.object({
+  query: Query.prefault({}),
+  dimension: Dimension,
+  compare: Compare,
+  search: z.string().max(200).default(''),
+  limit: z.int().min(1).max(1000).default(10),
+  offset: z.int().min(0).default(0),
+})
+export const PropertiesInput = z.object({ query: Query.prefault({}), event: z.string().max(100) })
+export const VitalsInput = z.object({ query: Query.prefault({}) })
+
+/** One report, as the HTTP API and shared dashboards ask for it. */
+export const ReportRequest = z.discriminatedUnion('report', [
+  OverviewInput.extend({ report: z.literal('overview') }),
+  BreakdownInput.extend({ report: z.literal('breakdown') }),
+  PropertiesInput.extend({ report: z.literal('properties') }),
+  VitalsInput.extend({ report: z.literal('vitals') }),
+  z.object({ report: z.literal('live') }),
+])
+export type ReportRequest = z.infer<typeof ReportRequest>
+
+export type Metrics = {
+  visitors: number
+  sessions: number
+  pageviews: number
+  /** Custom events, page views left out. */
+  events: number
+  /** Share of visits with one page view and no event, 0 to 1. */
+  bounceRate: number
+  /** From the first to the last sign of life, per visit. */
+  visitSeconds: number
+  /** Time with the page in view, per page view. Null when nothing was measured. */
+  engagedSeconds: number | null
+  /** How far down people got, per page view, 0 to 100. Null when nothing was measured. */
+  scrollPercent: number | null
+}
+export type Point = { time: string; visitors: number; sessions: number; pageviews: number }
+export type Note = { id: number; date: string; text: string }
+export type Overview = {
+  from: string
+  to: string
+  interval: Interval
+  totals: Metrics
+  series: Point[]
+  revenue: { currency: string; amount: number; count: number }[]
+  notes: Note[]
+  previous: { from: string; to: string; totals: Metrics; series: Point[] } | null
+}
+export type BreakdownRow = Metrics & {
+  /** Empty when unknown, such as the source of a direct visit. */
+  value: string
+  previousVisitors: number | null
+}
+export type Breakdown = { rows: BreakdownRow[]; total: number }
+export type PropertyBreakdown = {
+  key: string
+  values: { value: string; visitors: number; events: number }[]
+}[]
+/** The 75th percentile: three in four page loads were at least this good. Times in ms. */
+export type Vitals = Record<
+  'lcp' | 'inp' | 'cls' | 'fcp' | 'ttfb',
+  { p75: number; count: number } | null
+>
+export type Live = {
+  visitors: number
+  pages: { value: string; visitors: number }[]
+  sources: { value: string; visitors: number }[]
+  countries: { value: string; visitors: number }[]
+  /** Page views in each of the last 30 minutes, the current one last. */
+  minutes: number[]
+  recent: { time: number; name: string; path: string; country: string | null; device: string }[]
+}

@@ -1,193 +1,222 @@
-import { exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SiteInfo } from '../src/server/registry'
-import type { Stats } from '../src/server/site'
-
-const CHROME =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'
-const IPHONE =
-  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
-const NOON = Date.UTC(2026, 11, 15, 12)
-const MINUTE = 60_000
-
-const send = (path: string, init: RequestInit) =>
-  exports.default.fetch(new Request(`https://stats.test${path}`, init))
-const admin = (path: string, init: RequestInit = {}) =>
-  send(path, { ...init, headers: { authorization: 'Bearer test-token' } })
+import type { SiteInfo } from '../src/server/settings'
+import type { Breakdown, PropertyBreakdown, Vitals } from '../src/server/query'
+import {
+  CHROME,
+  DAY,
+  HOUR,
+  IPHONE,
+  MINUTE,
+  NOON,
+  createSite,
+  overview,
+  post,
+  report,
+  setTime,
+  stubFetch,
+  track,
+  visitorsBy,
+} from './helpers'
 
 let site: SiteInfo
-
-type Options = {
-  name?: string
-  path?: string
-  referrer?: string
-  props?: Record<string, unknown>
-  id?: string
-  ip?: string
-  ua?: string
-  origin?: string
-  siteId?: string
-  country?: string
-}
-function track(o: Options = {}) {
-  return send(`/api/track?site=${o.siteId ?? site.id}`, {
-    method: 'POST',
-    headers: {
-      origin: o.origin ?? 'https://example.com',
-      'user-agent': o.ua ?? CHROME,
-      'cf-connecting-ip': o.ip ?? '1.1.1.1',
-    },
-    cf: { country: o.country ?? 'NL' },
-    body: JSON.stringify({
-      id: o.id,
-      name: o.name ?? 'pageview',
-      url: `https://example.com${o.path ?? '/'}`,
-      referrer: o.referrer ?? '',
-      props: o.props,
-    }),
-  } as RequestInit)
-}
-async function stats(from = NOON - 86_400_000, to = NOON + 2 * 86_400_000) {
-  const range = `from=${new Date(from).toISOString()}&to=${new Date(to).toISOString()}`
-  const response = await admin(`/api/sites/${site.id}/stats?${range}`)
-  expect(response.status).toBe(200)
-  return response.json<Stats>()
-}
-
 beforeEach(async () => {
-  vi.useFakeTimers({ toFake: ['Date'], now: NOON })
-  const response = await admin('/api/sites', {
-    method: 'POST',
-    body: JSON.stringify({ name: 'Shop', domain: 'https://www.example.com/' }),
-  })
-  expect(response.status).toBe(201)
-  site = await response.json<SiteInfo>()
+  setTime(NOON)
+  stubFetch()
+  site = await createSite()
 })
-afterEach(() => void vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 describe('counting', () => {
-  it('counts visitors, sessions, pages and events', async () => {
-    await track({ path: '/' })
-    vi.setSystemTime(NOON + 2 * MINUTE)
-    await track({ path: '/pricing?email=a@b.c#top' })
-    await track({ name: 'signup', path: '/pricing', props: { plan: 'pro' } })
-    await track({ ip: '2.2.2.2', ua: IPHONE, country: 'US', path: '/' })
+  it('counts visitors, visits, pages and events', async () => {
+    await track(site, { path: '/' })
+    setTime(NOON + 2 * MINUTE)
+    await track(site, { path: '/pricing?email=a@b.c#top' })
+    await track(site, { name: 'signup', path: '/pricing' })
+    await track(site, {
+      ip: '2.2.2.2',
+      ua: IPHONE,
+      cf: { country: 'US', region: 'Texas', city: 'Austin' },
+    })
 
-    const result = await stats()
-    expect(result).toMatchObject({
+    expect((await overview(site)).totals).toMatchObject({
       visitors: 2,
       sessions: 2,
       pageviews: 3,
+      events: 1,
       bounceRate: 0.5,
-      averageSeconds: 60,
-      live: 2,
-      pages: [
-        { value: '/', count: 2 },
-        { value: '/pricing', count: 1 },
-      ],
-      events: [{ value: 'signup', count: 1 }],
-      country: [
-        { value: 'NL', count: 1 },
-        { value: 'US', count: 1 },
-      ],
-      browser: [
-        { value: 'Chrome', count: 1 },
-        { value: 'Safari', count: 1 },
-      ],
-      device: [
-        { value: 'desktop', count: 1 },
-        { value: 'mobile', count: 1 },
-      ],
+      visitSeconds: 60,
+      engagedSeconds: null,
     })
+    expect(await visitorsBy(site, 'page')).toEqual({ '/': 2, '/pricing': 1 })
+    expect(await visitorsBy(site, 'event')).toEqual({ signup: 1 })
+    expect(await visitorsBy(site, 'entry')).toEqual({ '/': 2 })
+    expect(await visitorsBy(site, 'exit')).toEqual({ '/': 1, '/pricing': 1 })
+    expect(await visitorsBy(site, 'country')).toEqual({ NL: 1, US: 1 })
+    expect(await visitorsBy(site, 'region')).toEqual({ '': 1, 'Texas, US': 1 })
+    expect(await visitorsBy(site, 'city')).toEqual({ '': 1, 'Austin, Texas, US': 1 })
+    expect(await visitorsBy(site, 'browser')).toEqual({ Chrome: 1, Safari: 1 })
+    expect(await visitorsBy(site, 'os')).toEqual({ Windows: 1, iOS: 1 })
+    expect(await visitorsBy(site, 'device')).toEqual({ desktop: 1, mobile: 1 })
   })
 
-  it('starts a new session after 30 quiet minutes, for the same visitor', async () => {
-    await track()
-    vi.setSystemTime(NOON + 29 * MINUTE)
-    await track()
-    vi.setSystemTime(NOON + 60 * MINUTE)
-    await track()
-    expect(await stats()).toMatchObject({ visitors: 1, sessions: 2, pageviews: 3, live: 1 })
+  it('starts a new visit after 30 quiet minutes, for the same visitor', async () => {
+    await track(site)
+    setTime(NOON + 29 * MINUTE)
+    await track(site)
+    setTime(NOON + 60 * MINUTE)
+    await track(site)
+    expect((await overview(site)).totals).toMatchObject({ visitors: 1, sessions: 2, pageviews: 3 })
   })
 
   it('keeps a visit past midnight whole, and forgets the visitor the next day', async () => {
     const midnight = Date.UTC(2026, 11, 16)
-    vi.setSystemTime(midnight - MINUTE)
-    await track()
-    vi.setSystemTime(midnight + MINUTE)
-    await track()
-    expect(await stats()).toMatchObject({ visitors: 1, sessions: 1 })
-    vi.setSystemTime(midnight + 120 * MINUTE)
-    await track()
-    expect(await stats()).toMatchObject({ visitors: 2, sessions: 2 })
+    setTime(midnight - MINUTE)
+    await track(site)
+    setTime(midnight + MINUTE)
+    await track(site)
+    expect((await overview(site)).totals).toMatchObject({ visitors: 1, sessions: 1, pageviews: 2 })
+    setTime(midnight + 2 * HOUR)
+    await track(site)
+    expect((await overview(site)).totals).toMatchObject({ visitors: 2, sessions: 2 })
   })
 
   it('counts an event that is sent twice once', async () => {
-    await track({ id: 'abc' })
-    expect((await track({ id: 'abc' })).status).toBe(204)
-    expect(await stats()).toMatchObject({ pageviews: 1 })
-  })
-
-  it('leaves out what is outside the range', async () => {
-    await track()
-    vi.setSystemTime(NOON + 180 * MINUTE)
-    await track({ path: '/later' })
-    const result = await stats(NOON, NOON + 60 * MINUTE)
-    expect(result).toMatchObject({ sessions: 1, pages: [{ value: '/', count: 1 }] })
+    await track(site, { id: 'abc' })
+    expect((await track(site, { id: 'abc' })).status).toBe(204)
+    expect((await overview(site)).totals.pageviews).toBe(1)
   })
 
   it('counts events that arrive together', async () => {
-    await Promise.all(Array.from({ length: 50 }, (_, i) => track({ ip: `10.0.0.${i % 10}` })))
-    expect(await stats()).toMatchObject({ visitors: 10, sessions: 10, pageviews: 50 })
+    await Promise.all(Array.from({ length: 50 }, (_, i) => track(site, { ip: `10.0.0.${i % 10}` })))
+    expect((await overview(site)).totals).toMatchObject({ visitors: 10, sessions: 10, pageviews: 50 })
+  })
+
+  it('lists missing pages, which do not make a visit more than a bounce', async () => {
+    await track(site, { path: '/gone' })
+    await track(site, { path: '/gone', name: '404' })
+    expect(await visitorsBy(site, 'missing_page')).toEqual({ '/gone': 1 })
+    expect((await overview(site)).totals.bounceRate).toBe(1)
+  })
+
+  it('adds up revenue per currency', async () => {
+    await track(site, { name: 'purchase', revenue: 29.5, currency: 'usd' })
+    await track(site, { name: 'purchase', revenue: 10, currency: 'USD' })
+    await track(site, { name: 'purchase', revenue: 5, currency: 'EUR' })
+    await track(site, { name: 'purchase', revenue: 99 })
+    expect((await overview(site)).revenue).toEqual([
+      { currency: 'USD', amount: 39.5, count: 2 },
+      { currency: 'EUR', amount: 5, count: 1 },
+    ])
+  })
+
+  it('lists the properties of an event', async () => {
+    await track(site, { name: 'signup', props: { plan: 'pro', seats: 3 } })
+    await track(site, { name: 'signup', props: { plan: 'free' }, ip: '2.2.2.2' })
+    await track(site, { name: 'signup', props: { plan: 'pro' }, ip: '3.3.3.3' })
+    await track(site, { name: 'other', props: { plan: 'no' } })
+    const found = await report<PropertyBreakdown>(site, { report: 'properties', event: 'signup' })
+    expect(found.find(({ key }) => key === 'plan')?.values).toEqual([
+      { value: 'pro', visitors: 2, events: 2 },
+      { value: 'free', visitors: 1, events: 1 },
+    ])
+    expect(found.find(({ key }) => key === 'seats')?.values[0]?.value).toMatch(/^3/)
   })
 })
 
 describe('sources', () => {
   it.each([
-    ['a campaign link', '/?utm_source=news', 'https://google.com/', 'news'],
-    ['another site', '/', 'https://www.google.com/search?q=x', 'google.com'],
-    ['the site itself', '/', 'https://www.example.com/about', ''],
-    ['nowhere', '/', '', ''],
-  ])('from %s', async (_, path, referrer, source) => {
-    await track({ path, referrer })
-    expect((await stats()).source).toEqual([{ value: source, count: 1 }])
+    ['a campaign', '/?utm_source=news&utm_medium=email', 'https://google.com/', 'news', 'Email'],
+    ['an ad', '/?utm_source=google&utm_medium=cpc', '', 'google', 'Paid'],
+    ['a search', '/', 'https://www.google.co.uk/search?q=x', 'google.co.uk', 'Search'],
+    ['an AI', '/', 'https://gemini.google.com/app', 'gemini.google.com', 'AI'],
+    ['an AI that adds a tag', '/?utm_source=chatgpt.com', '', 'chatgpt.com', 'AI'],
+    ['a social site', '/', 'https://t.co/abc', 't.co', 'Social'],
+    ['another site', '/', 'https://blog.test/post', 'blog.test', 'Referral'],
+    ['a look-alike', '/', 'https://notx.com/', 'notx.com', 'Referral'],
+    ['the site itself', '/', 'https://www.example.com/about', '', 'Direct'],
+    ['nowhere', '/', '', '', 'Direct'],
+  ])('from %s', async (_, path, referrer, source, channel) => {
+    await track(site, { path, referrer })
+    expect(await visitorsBy(site, 'source')).toEqual({ [source]: 1 })
+    expect(await visitorsBy(site, 'channel')).toEqual({ [channel]: 1 })
+  })
+})
+
+describe('time on a page', () => {
+  const view = async () => (await (await track(site)).json<{ view: number }>()).view
+
+  it('is added to the page view, and makes the visit last longer', async () => {
+    const id = await view()
+    setTime(NOON + MINUTE)
+    const vitals = { lcp: 2000, cls: 0.1, inp: 90, fcp: 'x' }
+    expect((await post(site.id, { view: id, engaged: 20_000, scroll: 40, vitals })).status).toBe(204)
+    // Later totals replace earlier ones, and never go back.
+    await post(site.id, { view: id, engaged: 50_000, scroll: 80 })
+    await post(site.id, { view: id, engaged: 1_000, scroll: 10 })
+
+    expect((await overview(site)).totals).toMatchObject({
+      pageviews: 1,
+      bounceRate: 1,
+      visitSeconds: 60,
+      engagedSeconds: 50,
+      scrollPercent: 80,
+    })
+    const pages = await report<Breakdown>(site, { report: 'breakdown', dimension: 'page' })
+    expect(pages.rows[0]).toMatchObject({ value: '/', engagedSeconds: 50, scrollPercent: 80 })
+
+    const found = await report<Vitals>(site, { report: 'vitals' })
+    expect(found.fcp).toBeNull()
+    expect(found.lcp?.count).toBe(1)
+    expect(Math.abs(found.lcp!.p75 - 2000)).toBeLessThan(110)
+    expect(Math.abs(found.cls!.p75 - 0.1)).toBeLessThan(0.006)
+  })
+
+  it("can't be changed by somebody else", async () => {
+    const id = await view()
+    const other = { ip: '9.9.9.9' }
+    expect((await post(site.id, { view: id, engaged: 9000, scroll: 1 }, other)).status).toBe(403)
+    expect((await post(site.id, { view: 123, engaged: 9000, scroll: 1 })).status).toBe(403)
+    expect((await overview(site)).totals.engagedSeconds).toBeNull()
   })
 })
 
 describe('what is refused', () => {
   it('other domains, look-alikes and made-up sites', async () => {
-    expect((await track({ origin: 'https://evil.com' })).status).toBe(403)
-    expect((await track({ origin: 'https://notexample.com' })).status).toBe(403)
-    expect((await track({ origin: 'null' })).status).toBe(403)
-    expect((await track({ siteId: 'aaaaaaaaaaaa' })).status).toBe(403)
-    expect((await track({ siteId: 'no' })).status).toBe(403)
-    expect((await track({ origin: 'https://www.example.com' })).status).toBe(204)
-    expect((await track({ origin: 'https://app.example.com' })).status).toBe(204)
-    expect(await stats()).toMatchObject({ pageviews: 2 })
+    const status = async (origin: string, id = site.id) =>
+      (await post(id, { name: 'signup' }, { origin })).status
+    expect(await status('https://evil.com')).toBe(403)
+    expect(await status('https://notexample.com')).toBe(403)
+    expect(await status('null')).toBe(403)
+    expect(await status('https://example.com', 'aaaaaaaaaaaa')).toBe(403)
+    expect(await status('https://example.com', 'no')).toBe(403)
+    expect(await status('https://www.example.com')).toBe(204)
+    expect(await status('https://app.example.com')).toBe(204)
+    expect((await overview(site)).totals.events).toBe(2)
   })
 
   it('bots', async () => {
     const ua = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
-    expect((await track({ ua })).status).toBe(204)
-    expect(await stats()).toMatchObject({ pageviews: 0, visitors: 0 })
+    expect((await track(site, { ua })).status).toBe(204)
+    expect((await overview(site)).totals.pageviews).toBe(0)
   })
 
-  it('bodies that make no sense', async () => {
-    const post = (body: string) =>
-      send(`/api/track?site=${site.id}`, {
-        method: 'POST',
-        headers: { origin: 'https://example.com', 'user-agent': CHROME },
-        body,
-      })
-    expect((await post('{')).status).toBe(400)
-    expect((await post('null')).status).toBe(400)
-    expect((await post('{"name":5}')).status).toBe(400)
-    expect((await post(JSON.stringify({ name: 'x'.repeat(20_000) }))).status).toBe(413)
+  it('messages that make no sense', async () => {
+    for (const body of ['{', 'null', '[]', '{"name":5}', '{"name":""}']) {
+      expect((await post(site.id, body)).status).toBe(400)
+    }
+    expect((await post(site.id, { name: 'x'.repeat(20_000) })).status).toBe(413)
+    // A wrong detail doesn't lose the event.
+    const odd = { name: 'odd', url: 5, props: 'x', revenue: 'many', currency: 'dollars' }
+    expect((await post(site.id, odd, { ua: CHROME })).status).toBe(204)
+    expect(await visitorsBy(site, 'event')).toEqual({ odd: 1 })
   })
 
-  it('the private API without the token', async () => {
-    expect((await send('/api/sites', {})).status).toBe(401)
-    const headers = { authorization: 'Bearer wrong' }
-    expect((await send(`/api/sites/${site.id}/stats`, { headers })).status).toBe(401)
+  it('what comes in after the time it is for', async () => {
+    await track(site)
+    setTime(NOON + 3 * DAY)
+    expect((await overview(site, { period: 'today' })).totals.pageviews).toBe(0)
   })
 })

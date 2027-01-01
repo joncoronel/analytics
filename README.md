@@ -1,53 +1,60 @@
 # Analytics
 
-Web analytics on Cloudflare Workers: a TanStack Start app, with one SQLite Durable Object per site.
+Web analytics on Cloudflare Workers, without cookies: a TanStack Start app, with one SQLite Durable Object per site.
 
 ```bash
 pnpm install
-pnpm dev        # http://localhost:3000
-pnpm test       # the tracking endpoint and the numbers, in the Workers runtime
+pnpm dev        # http://localhost:3000, without sign-in
+pnpm test       # in the Workers runtime
 pnpm typecheck
 ```
 
 Keep the folder's path short. On Windows, `workerd` hangs without an error when its path is over about 260 characters.
 
-`pnpm dev` needs a `.dev.vars` file with `ADMIN_TOKEN=` and a long random value. It opens the private API.
+Building screens? [docs/backend.md](docs/backend.md) lists every function they can use.
 
 ## Track a site
 
-Add the site, with its domain. Events from other domains are refused; subdomains are fine.
-
-```bash
-curl -X POST http://localhost:3000/api/sites \
-  -H "authorization: Bearer $ADMIN_TOKEN" \
-  -d '{"name":"Shop","domain":"example.com"}'
-```
-
-Then put this on every page, with the `id` from the answer. It counts page views, also in single-page apps:
+Put this on every page:
 
 ```html
 <script defer src="https://YOUR-HOST/s.js" data-site="SITE_ID"></script>
 ```
 
-For your own events:
+It counts page views (also in single-page apps), time and scrolling on a page, clicks to other sites, downloads, missing pages and page speed. For your own events:
 
 ```js
 window.stats?.track('signup', { plan: 'pro' })
+window.stats?.track('purchase', { plan: 'pro' }, { amount: 29, currency: 'USD' })
 ```
 
-Numbers: `GET /api/sites/SITE_ID/stats?from=2026-12-01&to=2027-01-01`, with the same header.
+Open your site once with `?stats=off` to leave your own visits out in that browser, and with `?stats=on` to count them again. When your app shows a missing page without a 404 status, call `window.stats?.track('404')` there.
 
 ## How it counts
 
-- A visitor is a hash of the IP address, the browser's user agent and a salt that changes every day (UTC). There are no cookies, and neither input is stored. Someone who comes back another day is a new visitor.
-- A session ends after 30 minutes without events.
-- Query strings are dropped from pages. Campaigns come from `utm_source` (or `ref`), `utm_medium` and `utm_campaign`.
-- Bots are left out by user agent.
+- A visitor is a hash of the IP address, the browser's user agent and a salt that changes at midnight. There are no cookies, and neither input is stored. Someone who comes back another day is a new visitor.
+- A visit ends after 30 minutes without activity. It's a bounce when it has one page view and no event.
+- Query strings are dropped from pages. Campaigns come from `utm_source` (or `ref`), `utm_medium`, `utm_campaign`, `utm_term` and `utm_content`.
+- Bots are left out by user agent, and events from other domains are refused. Subdomains are fine.
+- Top lists keep 1,000 values per day.
+
+Days that are over are added up once, at 3:00 (`src/server/reports.ts`), so a long period is as quick as a short one. With filters, the events themselves are read, a day at a time.
+
+## Deploy
+
+1. In Cloudflare Zero Trust, add an Access application for the address, with a policy for yourself. Make these paths public: `/s.js`, `/api/track`, `/api/share/*`, `/share/*` and `/assets/*`.
+2. Put its team address and audience tag in `cloudflare.config.ts` (`ACCESS_TEAM`, `ACCESS_AUDIENCE`). Until then nobody gets in.
+3. For emails, set up a domain in Cloudflare Email Sending, and put an address on it in `EMAIL_FROM`.
+4. `pnpm run deploy`
+
+Scripts and agents can use the API in `src/server/api.ts` with an Access service token.
 
 ## Where things are
 
 - `public/s.js`: the tracking script
-- `src/server.ts`: the Worker. Sends `/api/*` to the files below, and the rest to TanStack Start
+- `src/server/route.ts`: who answers a request, and who may ask
 - `src/server/track.ts`: checks and cleans events
-- `src/server/site.ts`: one site's database, sessions and numbers
-- `src/server/sites-api.ts`, `registry.ts`: the private API, and the list of sites
+- `src/server/site.ts`: one site's database. `reports.ts` adds it up
+- `src/server/registry.ts`: the sites, their settings and share links
+- `src/server/jobs.ts`: summaries, reports and alerts, every 5 minutes
+- `src/functions/`: what the dashboard calls
