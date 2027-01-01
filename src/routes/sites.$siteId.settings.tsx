@@ -4,27 +4,30 @@ import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-q
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { InstallScript } from '@/components/install-script'
+import { ErrorPart } from '@/components/page-states'
 import { useReport } from '@/components/report-context'
 import { Slab } from '@/components/slab'
 import { TimeZoneSelect } from '@/components/time-zone-select'
 import { AlertDialog, AlertDialogBody, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/cubby-ui/alert-dialog'
 import { Button, buttonVariants } from '@/components/ui/cubby-ui/button'
-import { CopyButton } from '@/components/ui/cubby-ui/copy-button/copy-button'
+import { Copy } from '@/components/copy'
 import { Input } from '@/components/ui/cubby-ui/input'
 import { Label } from '@/components/ui/cubby-ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/cubby-ui/select'
 import { Switch } from '@/components/ui/cubby-ui/switch/switch'
-import { toast } from '@/components/ui/cubby-ui/toast/toast'
 import { createShare, deleteShare, deleteSite, updateSite } from '@/functions/sites'
 import { filterWords } from '@/lib/dimensions'
 import { dayFull } from '@/lib/format'
+import { message } from '@/lib/message'
 import { POPUP } from '@/lib/popup'
 import { sharesQuery, siteQuery } from '@/lib/queries'
-import type { SiteInfo, SiteSettings } from '@/server/settings'
+import { MAX_SHARE_FILTERS } from '@/server/query'
+import type { Share, SiteInfo, SiteSettings } from '@/server/settings'
 
 export const Route = createFileRoute('/sites/$siteId/settings')({
   loader: ({ context, params }) => context.queryClient.ensureQueryData(sharesQuery(params.siteId)).then(() => undefined),
   component: SettingsPage,
+  errorComponent: ErrorPart,
 })
 
 function useSave(siteId: string) {
@@ -36,7 +39,7 @@ function useSave(siteId: string) {
       // Another name, domain or time zone shows up everywhere.
       return queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== 'site' })
     },
-    onError: () => void toast.error({ title: "That wasn't saved", description: 'Check what you typed and try again.' }),
+    onError: () => message.error({ title: "That wasn't saved", description: 'Check what you typed and try again.' }),
   })
 }
 
@@ -219,7 +222,7 @@ function Shares({ site }: { site: SiteInfo }) {
           name: name.trim() || site.name,
           password: password || null,
           expires: Number(days) ? Date.now() + Number(days) * 86_400_000 : null,
-          filters: withFilters ? filters.slice(0, 5) : [],
+          filters: withFilters ? filters : [],
         },
       }),
     onSuccess: () => {
@@ -227,9 +230,9 @@ function Shares({ site }: { site: SiteInfo }) {
       setPassword('')
       return refresh()
     },
-    onError: () => void toast.error({ title: "The link wasn't made", description: 'A password needs 8 characters or more.' }),
+    onError: () => message.error({ title: "The link wasn't made", description: 'Check your connection and try again.' }),
   })
-  const remove = useMutation({ mutationFn: (token: string) => deleteShare({ data: { token } }), onSuccess: refresh })
+  const hasTooMany = withFilters && filters.length > MAX_SHARE_FILTERS
   return (
     <Part title="Shared links" about="Anyone with a link can look at this site's numbers, and change nothing.">
       {shares.length > 0 && (
@@ -246,10 +249,8 @@ function Shares({ site }: { site: SiteInfo }) {
                   ].filter(Boolean).join(' · ')}
                 </p>
               </div>
-              <CopyButton content={`${origin}/share/${share.token}`} aria-label={`Copy the link ${share.name}`} />
-              <Button variant="ghost" size="icon" aria-label={`Delete the link ${share.name}`} onClick={() => remove.mutate(share.token)}>
-                <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} />
-              </Button>
+              <Copy content={`${origin}/share/${share.token}`} aria-label={`Copy the link ${share.name}`} />
+              <RemoveShare share={share} onRemoved={refresh} />
             </li>
           ))}
         </ul>
@@ -287,9 +288,43 @@ function Shares({ site }: { site: SiteInfo }) {
             <Switch checked={withFilters} onCheckedChange={setWithFilters} />
           </label>
         )}
-        <Button type="submit" variant="secondary" disabled={create.isPending} className="justify-self-start">Make a link</Button>
+        {hasTooMany && (
+          <p role="status" className="text-warning-foreground">A link keeps {MAX_SHARE_FILTERS} filters at most. Take {filters.length - MAX_SHARE_FILTERS} off at the top, or turn this off.</p>
+        )}
+        <Button type="submit" variant="secondary" disabled={create.isPending || hasTooMany} className="justify-self-start">Make a link</Button>
       </form>
     </Part>
+  )
+}
+
+function RemoveShare({ share, onRemoved }: { share: Share; onRemoved: () => Promise<void> }) {
+  const [isOpen, setOpen] = useState(false)
+  const remove = useMutation({
+    mutationFn: () => deleteShare({ data: { token: share.token } }),
+    onSuccess: async () => {
+      setOpen(false)
+      await onRemoved()
+    },
+    onError: () => message.error({ title: "The link wasn't deleted", description: 'It still works. Try again in a moment.' }),
+  })
+  return (
+    <AlertDialog open={isOpen} onOpenChange={setOpen}>
+      <AlertDialogTrigger render={<Button variant="ghost" size="icon" aria-label={`Delete the link ${share.name}`} />}>
+        <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} />
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete the link {share.name}?</AlertDialogTitle>
+          <AlertDialogDescription>It stops working for everyone who has it. A new link has another address.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogClose render={<Button variant="secondary" />}>Keep it</AlertDialogClose>
+          <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>
+            {remove.isPending ? 'Deleting' : 'Delete the link'}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
 
@@ -300,12 +335,14 @@ function Remove({ site }: { site: SiteInfo }) {
   const remove = useMutation({
     mutationFn: () => deleteSite({ data: { siteId: site.id } }),
     onSuccess: async () => {
+      // Or the first screen would show it once more.
+      queryClient.removeQueries({ queryKey: ['glance'] })
       await navigate({ to: '/' })
       queryClient.removeQueries({ queryKey: ['site', site.id] })
       await queryClient.invalidateQueries()
-      toast.success({ title: `${site.name} is deleted` })
+      message.success({ title: `${site.name} is deleted` })
     },
-    onError: () => void toast.error({ title: "The site wasn't deleted", description: 'Try again in a moment.' }),
+    onError: () => message.error({ title: "The site wasn't deleted", description: 'Try again in a moment.' }),
   })
   return (
     <Part title="Delete site" about="Its numbers go with it, for good.">

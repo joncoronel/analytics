@@ -5,9 +5,9 @@ import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/cubby-ui/button'
 import { Input } from '@/components/ui/cubby-ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/cubby-ui/popover'
-import { toast } from '@/components/ui/cubby-ui/toast/toast'
 import { addNote, deleteNote } from '@/functions/sites'
 import { dayShort } from '@/lib/format'
+import { message } from '@/lib/message'
 import { POPUP } from '@/lib/popup'
 import { overviewQuery } from '@/lib/queries'
 import { useReport } from './report-context'
@@ -18,7 +18,7 @@ export function NoteButton({ siteId }: { siteId: string }) {
   const { data } = useQuery(overviewQuery(source, query, compare))
   const queryClient = useQueryClient()
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['overview', source] })
-  const failed = () => void toast.error({ title: "The note wasn't saved", description: 'Check your connection and try again.' })
+  const failed = (title: string) => () => message.error({ title, description: 'Check your connection and try again.' })
   const [text, setText] = useState('')
   const [date, setDate] = useState<string>()
   const day = date ?? data?.to ?? ''
@@ -28,9 +28,9 @@ export function NoteButton({ siteId }: { siteId: string }) {
       setText('')
       return refresh()
     },
-    onError: failed,
+    onError: failed("The note wasn't saved"),
   })
-  const remove = useMutation({ mutationFn: (id: number) => deleteNote({ data: { siteId, id } }), onSuccess: refresh, onError: failed })
+  const remove = useMutation({ mutationFn: (id: number) => deleteNote({ data: { siteId, id } }), onSuccess: refresh, onError: failed("The note wasn't deleted") })
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (text.trim() && day) add.mutate()

@@ -1,15 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
+import { BarRow } from '@/components/bar-row'
+import { LoadError } from '@/components/load-error'
+import { ErrorPart } from '@/components/page-states'
 import { useReport } from '@/components/report-context'
 import { Slab, SlabHeader } from '@/components/slab'
 import { Skeleton } from '@/components/ui/cubby-ui/skeleton/skeleton'
 import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
 import { valueLabel } from '@/lib/dimensions'
-import { count, money, percent } from '@/lib/format'
-import { DEFAULT_PERIOD } from '@/lib/period'
+import { count, earned, percent } from '@/lib/format'
+import { shouldWait } from '@/lib/load'
 import { usePreload } from '@/lib/preload'
 import { breakdownQuery, overviewQuery, propertiesQuery, type Source } from '@/lib/queries'
+import { reportOf } from '@/lib/search'
 import { cn } from '@/lib/utils'
 import type { Filter, Query } from '@/server/query'
 
@@ -17,14 +21,16 @@ const eventsQuery = (source: Source, query: Query) => breakdownQuery(source, que
 
 export const Route = createFileRoute('/sites/$siteId/events')({
   loaderDeps: ({ search }) => search,
-  loader: async ({ context: { queryClient }, params: { siteId }, deps }) => {
+  loader: async ({ context: { queryClient }, params: { siteId }, deps, cause }) => {
     const source = { site: siteId }
-    const query = { period: deps.period ?? DEFAULT_PERIOD, filters: deps.filters ?? [] }
+    const { query } = reportOf(deps)
+    if (!shouldWait(cause, siteId)) return void queryClient.prefetchQuery(eventsQuery(source, query))
     const { rows } = await queryClient.ensureQueryData(eventsQuery(source, query))
     // The first one is open, so its details are needed too.
     if (rows[0]) await queryClient.prefetchQuery(propertiesQuery(source, query, rows[0].value))
   },
   component: EventsPage,
+  errorComponent: ErrorPart,
 })
 
 const EXAMPLE = `window.stats?.track('signup', { plan: 'pro' })`
@@ -32,13 +38,14 @@ const EXAMPLE = `window.stats?.track('signup', { plan: 'pro' })`
 function EventsPage() {
   const { source, query, compare } = useReport()
   const preload = usePreload()
-  const { data, isPlaceholderData } = useQuery(eventsQuery(source, query))
+  const { data, error, refetch, isPlaceholderData } = useQuery(eventsQuery(source, query))
   const { data: overview } = useQuery(overviewQuery(source, query, compare))
   const [chosen, setChosen] = useState<string | null>(null)
   const rows = data?.rows
   const event = rows?.find(({ value }) => value === chosen) ?? rows?.[0]
   const visitors = overview?.totals.visitors ?? 0
 
+  if (!data && error) return <Slab className="p-5 sm:p-6"><LoadError error={error} onRetry={refetch} /></Slab>
   if (rows?.length === 0) {
     return (
       <Slab className="p-6 sm:p-10">
@@ -77,8 +84,8 @@ function EventsPage() {
                   <span className="min-w-0 flex-1 truncate font-medium">
                     {name} {rest && <span className="text-muted-foreground font-normal">{rest}</span>}
                   </span>
-                  <TextMorph value={row.visitors} className="text-muted-foreground w-16 text-right tabular-nums" />
-                  <TextMorph value={row.events} className="w-16 text-right font-semibold tabular-nums" />
+                  <span className="text-muted-foreground w-16 text-right tabular-nums"><TextMorph value={row.visitors} /><span className="sr-only"> visitors</span></span>
+                  <span className="w-16 text-right font-semibold tabular-nums"><TextMorph value={row.events} /><span className="sr-only"> times</span></span>
                 </button>
               </li>
             )
@@ -87,7 +94,7 @@ function EventsPage() {
         {overview && overview.revenue.length > 0 && (
           <p className="border-border mt-2 flex items-center justify-between border-t px-3 pt-3 pb-1">
             <span className="text-muted-foreground">Earned in this period</span>
-            <span className="font-semibold tabular-nums">{overview.revenue.map(({ currency, amount }) => money(amount, currency)).join(' + ')}</span>
+            <span className="font-semibold tabular-nums">{earned(overview.revenue)}</span>
           </p>
         )}
       </Slab>
@@ -107,7 +114,8 @@ function EventsPage() {
 
 function Properties({ event }: { event: string }) {
   const { source, query, toggle, isOn } = useReport()
-  const { data } = useQuery(propertiesQuery(source, query, event))
+  const { data, error, refetch } = useQuery(propertiesQuery(source, query, event))
+  if (!data && error) return <LoadError error={error} onRetry={refetch} className="mt-6" />
   if (!data) return <Skeleton className="mt-6 h-40 rounded-2xl" />
   if (data.length === 0) {
     return <p className="text-muted-foreground mt-6 max-w-[52ch]">It's sent without details. Add some to see them here: <code className="font-mono text-[0.8125rem]">{`track('${event}', { plan: 'pro' })`}</code></p>
@@ -122,17 +130,9 @@ function Properties({ event }: { event: string }) {
             const filter: Filter = { operator: 'is', values: [value], dimension: 'property', key }
             return (
               <li key={value}>
-                <button
-                  type="button"
-                  aria-pressed={isOn(filter)}
-                  onClick={() => toggle(filter)}
-                  title="Show only visits with this"
-                  className={cn('hover:bg-surface-hover focus-visible:outline-ring relative flex h-9 w-full cursor-pointer items-center justify-between gap-3 rounded-lg text-left transition-colors focus-visible:outline-2', isOn(filter) && 'font-semibold')}
-                >
-                  <span aria-hidden className="bg-data-soft absolute inset-y-0.5 left-0 min-w-2 rounded-lg transition-[width] duration-500 ease-out-expo motion-reduce:transition-none" style={{ width: `${(events / most) * 100}%` }} />
-                  <span className="relative truncate px-2.5">{value}</span>
-                  <TextMorph value={events} className="relative pr-2.5 font-medium tabular-nums" />
-                </button>
+                <BarRow name={value} share={events / most} isActive={isOn(filter)} onClick={() => toggle(filter)} title="Show only visits with this">
+                  <span className="relative pr-2.5 font-medium tabular-nums"><TextMorph value={events} /><span className="sr-only"> times</span></span>
+                </BarRow>
               </li>
             )
           })}

@@ -329,7 +329,7 @@ A row is 36px, with its name on a soft blue bar as wide as its share of the top 
 
 ### Filter chips
 
-Small solid ink pills that say what they do: "Country is India". Clicking one takes it off. "Clear all" comes with the second. They come in from 95% over 200ms.
+Small solid ink pills that say what they do: "Country is India". Clicking one takes it off. "Clear all" comes with the second. They come in from 95% over 200ms. They share a line with something that is always there (the site tabs, or the filter button on a phone) and scroll sideways, so the page never moves when one appears.
 
 ### Change
 
@@ -349,13 +349,13 @@ The script sits in a well with a copy button. Under it, the coral dot and "Waiti
 
 ### Empty and failed
 
-Say what happened and what to do next, in the place where the numbers would be: "Nobody came by in this period", "This link doesn't work anymore". What wasn't measured says "Not measured", never zero.
+Say what happened and what to do next, in the place where the numbers would be: "Nobody came by in this period", "This link doesn't work anymore". What wasn't measured says "Not measured", never zero. In a narrow column that is a dash, with the words for screen readers. Numbers that didn't come say so in their own place, with "Try again" (`LoadError`), and the rest of the page keeps working.
 
 ### Motion
 
 - **Opening a site:** its line and name travel to the site's chart and title in 420ms with `cubic-bezier(0.22, 1, 0.36, 1)`, and go back on return. The rest fades in 180ms. Only one row may have the names (`src/lib/site-morph.ts`).
 - **New data:** a line bends into its next shape in 450ms. Bars change width in 500ms with `--ease-out-expo`.
-- **Waiting:** numbers are asked for when you point at what shows them (`usePreload`), and a placeholder only fades in after 300ms.
+- **Waiting:** numbers are asked for when you point at what shows them (`usePreload`), and a placeholder only fades in after 300ms. Another period or filter shows at once, with the old numbers at 60% until the new ones come.
 - **Steps in a menu:** the filter menu slides between its two steps with `TransitionPanel` at its own 240ms, forward from the right and back from the left.
 - **Pointing:** the rule and the dot follow at once, with no easing.
 - **Small states:** 150 to 200ms.
@@ -363,7 +363,7 @@ Say what happened and what to do next, in the place where the numbers would be: 
 
 With reduced motion the lines, bars and pages change at once, and the live dot has no ring.
 
-**The In Place Rule.** A number or label that changes while you look uses `TextMorph`. Large numbers use its `roll` mode. Not what changes as you point at a chart: that is many numbers at once and too slow to animate, so it is plain text. The first screen has no `TextMorph` of its own at all. Pointing at a day changes the numbers already there, so no tooltip covers the chart. A tooltip only explains a number or shows a note.
+**The In Place Rule.** A number or label that changes while you look uses `TextMorph`. Large numbers use its `roll` mode. Not what changes as you point at a chart: that is many numbers at once and too slow to animate, so it is plain text. The first screen has no `TextMorph` of its own at all. Pointing at a day changes the numbers already there, so no tooltip covers the chart. Explanations and notes use `Hint`, which opens on hover and on a tap.
 
 ## Do's and Don'ts
 

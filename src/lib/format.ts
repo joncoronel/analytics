@@ -17,8 +17,12 @@ export function duration(seconds: number) {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
 
-export const money = (amount: number, currency: string) =>
+const money = (amount: number, currency: string) =>
   new Intl.NumberFormat(LOCALE, { style: 'currency', currency, maximumFractionDigits: amount % 1 ? 2 : 0 }).format(amount)
+
+/** What was earned, in every currency it came in. */
+export const earned = (revenue: { currency: string; amount: number }[]) =>
+  revenue.map(({ currency, amount }) => money(amount, currency)).join(' + ')
 
 /** How much bigger than before, as a share. Null when there was nothing before. */
 export const growth = (now: number, before: number) => (before ? (now - before) / before : null)

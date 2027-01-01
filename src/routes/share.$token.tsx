@@ -2,9 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { Logo } from '@/components/app-header'
-import { AddFilter, FilterChips } from '@/components/filters'
-import { PeriodPicker } from '@/components/period-picker'
-import { ReportProvider, useReport } from '@/components/report-context'
+import { FilterChips } from '@/components/filters'
+import { ReportProvider } from '@/components/report-context'
+import { ReportTools } from '@/components/report-tools'
 import { SiteOverview } from '@/components/site-overview'
 import { Slab } from '@/components/slab'
 import { ThemeToggle } from '@/components/theme-toggle'
@@ -13,8 +13,8 @@ import { Input } from '@/components/ui/cubby-ui/input'
 import { Label } from '@/components/ui/cubby-ui/label'
 import { Skeleton } from '@/components/ui/cubby-ui/skeleton/skeleton'
 import { APP_NAME } from '@/lib/app'
-import { DEFAULT_PERIOD } from '@/lib/period'
 import { SiteSearch } from '@/lib/search'
+import { cn } from '@/lib/utils'
 
 // Open to everyone, so nothing here may use src/functions: those need you to be signed in.
 export const Route = createFileRoute('/share/$token')({
@@ -49,17 +49,18 @@ function SharedPage() {
     <ReportProvider source={source} search={search} change={change}>
       <header className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4 sm:px-6">
         <Logo className="size-7 shrink-0" />
-        {shared ? <h1 className="text-title truncate font-semibold">{shared.name}</h1> : isPending && <Skeleton className="h-6 w-32 rounded-md" />}
-        <div className="ml-auto flex items-center gap-1.5">
-          {isOpen && <div className="hidden items-center gap-1.5 sm:flex"><Tools /></div>}
+        {shared ? <h1 className="text-title max-w-1/3 shrink-0 truncate font-semibold max-sm:max-w-none max-sm:shrink">{shared.name}</h1> : isPending && <Skeleton className="h-6 w-32 rounded-md" />}
+        {/* Beside the name, so the page doesn't move when a filter appears. */}
+        {isOpen && <div className="ml-auto hidden min-w-0 overflow-x-auto p-1 [scrollbar-width:none] sm:block"><FilterChips /></div>}
+        <div className={cn('flex shrink-0 items-center gap-1.5', isOpen ? 'max-sm:ml-auto' : 'ml-auto')}>
+          {isOpen && <div className="hidden items-center gap-1.5 sm:flex"><ReportTools hasCompare /></div>}
           <ThemeToggle />
         </div>
       </header>
       <main className="mx-auto w-full max-w-6xl px-4 pt-2 sm:px-6">
         {isOpen && (
           <>
-            <div className="flex items-center gap-1.5 pb-4 sm:hidden"><Tools /></div>
-            <div className="pb-4 empty:hidden"><FilterChips /></div>
+            <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-4 [scrollbar-width:none] sm:hidden"><ReportTools hasCompare /><FilterChips /></div>
             <SiteOverview />
           </>
         )}
@@ -73,20 +74,6 @@ function SharedPage() {
         {isError && <p className="text-muted-foreground pt-12">The page didn't load. Check your connection and refresh.</p>}
       </main>
     </ReportProvider>
-  )
-}
-
-function Tools() {
-  const { period, compare, change } = useReport()
-  return (
-    <>
-      <AddFilter />
-      <PeriodPicker
-        period={period}
-        onChange={(next) => change({ period: next === DEFAULT_PERIOD ? undefined : next })}
-        compare={{ isOn: compare !== null, onChange: (isOn) => change({ compare: isOn ? undefined : false }) }}
-      />
-    </>
   )
 }
 

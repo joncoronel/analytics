@@ -1,5 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
+import { ErrorPart } from '@/components/page-states'
 import { Slab, SlabHeader } from '@/components/slab'
 import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
 import { valueLabel } from '@/lib/dimensions'
@@ -11,6 +12,7 @@ import type { Live } from '@/server/query'
 export const Route = createFileRoute('/sites/$siteId/live')({
   loader: ({ context, params }) => context.queryClient.ensureQueryData(liveQuery(params.siteId)).then(() => undefined),
   component: LivePage,
+  errorComponent: ErrorPart,
 })
 
 function LivePage() {
@@ -68,9 +70,9 @@ function LivePage() {
           <p className="text-muted-foreground mt-4">Nothing in the last 30 minutes. Leave this open, and it shows up by itself.</p>
         ) : (
           <ol className="mt-3">
-            {live.recent.map((event, i) => (
+            {live.recent.map((event) => (
               <li
-                key={`${event.time}-${event.path}-${event.name}-${i - live.recent.length}`}
+                key={event.id}
                 className="border-border flex min-h-11 items-center gap-3 border-b transition-[opacity,translate] duration-400 ease-out-expo last:border-b-0 motion-safe:starting:-translate-y-2 starting:opacity-0"
               >
                 <span className="min-w-0 flex-1 truncate">

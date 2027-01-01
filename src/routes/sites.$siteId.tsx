@@ -2,15 +2,14 @@ import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { Link, Outlet, createFileRoute, notFound, retainSearchParams, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { AppHeader } from '@/components/app-header'
-import { AddFilter, FilterChips } from '@/components/filters'
-import { PeriodPicker } from '@/components/period-picker'
-import { ReportProvider, useReport } from '@/components/report-context'
+import { FilterChips } from '@/components/filters'
+import { ReportProvider } from '@/components/report-context'
+import { ReportTools } from '@/components/report-tools'
 import { SiteMark } from '@/components/site-mark'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/cubby-ui/select'
 import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
 import { APP_NAME } from '@/lib/app'
 import { count } from '@/lib/format'
-import { DEFAULT_PERIOD } from '@/lib/period'
 import { POPUP } from '@/lib/popup'
 import { liveQuery, siteQuery, sitesQuery } from '@/lib/queries'
 import { SiteSearch } from '@/lib/search'
@@ -29,12 +28,13 @@ export const Route = createFileRoute('/sites/$siteId')({
   component: SiteLayout,
 })
 
+/** `tools`: whether the period and filters do something there, and comparing too. */
 const TABS = [
-  ['/sites/$siteId', 'Overview'],
-  ['/sites/$siteId/live', 'Live'],
-  ['/sites/$siteId/events', 'Events'],
-  ['/sites/$siteId/speed', 'Speed'],
-  ['/sites/$siteId/settings', 'Settings'],
+  { to: '/sites/$siteId', id: '/sites/$siteId/', label: 'Overview', tools: 'compare' },
+  { to: '/sites/$siteId/live', id: '/sites/$siteId/live', label: 'Live', tools: null },
+  { to: '/sites/$siteId/events', id: '/sites/$siteId/events', label: 'Events', tools: 'plain' },
+  { to: '/sites/$siteId/speed', id: '/sites/$siteId/speed', label: 'Speed', tools: 'plain' },
+  { to: '/sites/$siteId/settings', id: '/sites/$siteId/settings', label: 'Settings', tools: null },
 ] as const
 
 function SiteLayout() {
@@ -54,10 +54,13 @@ function SiteLayout() {
         <SiteSwitcher siteId={siteId} />
       </AppHeader>
       <main className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-        <div className="flex flex-col gap-3 pt-2 pb-4">
+        {/* Chips share a line with something that's always there, so the page doesn't move when one appears. */}
+        <div className="flex flex-col gap-3 pt-2 pb-4 sm:flex-row sm:items-center sm:gap-6">
           <SiteTabs siteId={siteId} />
-          <div className="flex items-center gap-1.5 empty:hidden sm:hidden"><Tools /></div>
-          <FilterChips />
+          <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:-my-1 sm:mr-0 sm:ml-auto sm:min-w-0 sm:px-1 sm:py-1">
+            <div className="flex items-center gap-1.5 empty:hidden sm:hidden"><Tools /></div>
+            <FilterChips />
+          </div>
         </div>
         <Outlet />
       </main>
@@ -67,19 +70,9 @@ function SiteLayout() {
 
 /** Period and filters, on the screens they do something for. */
 function Tools() {
-  const { period, change, compare } = useReport()
-  const path = useRouterState({ select: (state) => state.location.pathname })
-  if (path.endsWith('/live') || path.endsWith('/settings')) return null
-  return (
-    <>
-      <AddFilter />
-      <PeriodPicker
-        period={period}
-        onChange={(next) => change({ period: next === DEFAULT_PERIOD ? undefined : next })}
-        compare={path.endsWith('/speed') || path.endsWith('/events') ? undefined : { isOn: compare !== null, onChange: (isOn) => change({ compare: isOn ? undefined : false }) }}
-      />
-    </>
-  )
+  const open = useRouterState({ select: ({ matches }) => matches.at(-1)?.routeId })
+  const tools = TABS.find(({ id }) => id === open)?.tools
+  return tools && <ReportTools hasCompare={tools === 'compare'} />
 }
 
 function SiteSwitcher({ siteId }: { siteId: string }) {
@@ -123,9 +116,9 @@ function SiteTabs({ siteId }: { siteId: string }) {
     list.current?.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
   }, [path])
   return (
-    <nav aria-label="Site" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
+    <nav aria-label="Site" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:shrink-0 sm:px-0">
       <ul ref={list} className="flex w-max gap-1">
-        {TABS.map(([to, label]) => (
+        {TABS.map(({ to, label }) => (
           <li key={to}>
             <Link
               to={to}

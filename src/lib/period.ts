@@ -23,10 +23,11 @@ export function periodLabel(period: Period) {
   return from.slice(0, 4) === to.slice(0, 4) ? `${dayShort(from)} to ${dayFull(to)}` : `${dayFull(from)} to ${dayFull(to)}`
 }
 
-/** What "before" means in words, next to a change. */
-export const beforeLabel = (period: Period) =>
-  period === 'today'
-    ? 'than yesterday by now'
-    : period === 'yesterday' || (typeof period === 'object' && period.from === period.to)
-      ? 'than the day before'
-      : 'than the period before'
+/** What a period is compared with: as a name, and after "12% more". */
+export function beforeWords(period: Period) {
+  if (period === 'today') return { name: 'Yesterday', than: 'than yesterday by now' }
+  const isDay = period === 'yesterday' || (typeof period === 'object' && period.from === period.to)
+  return isDay
+    ? { name: 'Day before', than: 'than the day before' }
+    : { name: 'Period before', than: 'than the period before' }
+}

@@ -3,6 +3,11 @@ import { DAY } from './time'
 
 /** Ten years. Keeps a typing mistake from looking at 2,000 years of days. */
 const MAX_DAYS = 3660
+/** Filters in one query, and those that a share link can keep or its visitors can add. */
+export const MAX_FILTERS = 10
+export const MAX_SHARE_FILTERS = 5
+/** Rows of a list in one answer. */
+export const MAX_ROWS = 1000
 
 /** What a visit can be broken down by and filtered on, and its column. */
 export const SESSION_COLUMNS = {
@@ -58,7 +63,7 @@ export type Period = z.infer<typeof Period>
 
 export const Query = z.object({
   period: Period.default('30d'),
-  filters: z.array(Filter).max(10).default([]),
+  filters: z.array(Filter).max(MAX_FILTERS).default([]),
 })
 export type Query = z.infer<typeof Query>
 /** A query as you write it, where what has a default can be left out. */
@@ -81,7 +86,7 @@ export const BreakdownInput = z.object({
   dimension: Dimension,
   compare: Compare,
   search: z.string().max(200).default(''),
-  limit: z.int().min(1).max(1000).default(10),
+  limit: z.int().min(1).max(MAX_ROWS).default(10),
   offset: z.int().min(0).default(0),
 })
 export const PropertiesInput = z.object({ query: Query.prefault({}), event: z.string().max(100) })
@@ -120,6 +125,8 @@ export type Overview = {
   interval: Interval
   totals: Metrics
   series: Point[]
+  /** Which point of the series is going on now. Later ones are still to come. Null when the period is over. */
+  current: number | null
   revenue: { currency: string; amount: number; count: number }[]
   notes: Note[]
   previous: { from: string; to: string; totals: Metrics; series: Point[] } | null
@@ -128,6 +135,7 @@ export type BreakdownRow = Metrics & {
   /** Empty when unknown, such as the source of a direct visit. */
   value: string
   previousVisitors: number | null
+  previousEvents: number | null
 }
 export type Breakdown = { rows: BreakdownRow[]; total: number }
 export type PropertyBreakdown = {
@@ -146,5 +154,5 @@ export type Live = {
   countries: { value: string; visitors: number }[]
   /** Page views in each of the last 30 minutes, the current one last. */
   minutes: number[]
-  recent: { time: number; name: string; path: string; country: string | null; device: string }[]
+  recent: { id: number; time: number; name: string; path: string; country: string | null; device: string }[]
 }

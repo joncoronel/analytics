@@ -2,23 +2,28 @@ import { AlertCircleIcon, CheckmarkCircle02Icon, InformationCircleIcon } from '@
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
+import { LoadError } from '@/components/load-error'
+import { ErrorPart } from '@/components/page-states'
 import { useReport } from '@/components/report-context'
 import { Slab } from '@/components/slab'
 import { Skeleton } from '@/components/ui/cubby-ui/skeleton/skeleton'
 import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
 import { count } from '@/lib/format'
-import { DEFAULT_PERIOD } from '@/lib/period'
+import { shouldWait } from '@/lib/load'
 import { vitalsQuery } from '@/lib/queries'
+import { reportOf } from '@/lib/search'
 import { cn } from '@/lib/utils'
 import type { Vitals } from '@/server/query'
 
 export const Route = createFileRoute('/sites/$siteId/speed')({
   loaderDeps: ({ search }) => search,
-  loader: async ({ context: { queryClient }, params: { siteId }, deps }) => {
-    const query = { period: deps.period ?? DEFAULT_PERIOD, filters: deps.filters ?? [] }
-    await queryClient.ensureQueryData(vitalsQuery({ site: siteId }, query))
+  loader: async ({ context: { queryClient }, params: { siteId }, deps, cause }) => {
+    const vitals = vitalsQuery({ site: siteId }, reportOf(deps).query)
+    if (shouldWait(cause, siteId)) await queryClient.ensureQueryData(vitals)
+    else void queryClient.prefetchQuery(vitals)
   },
   component: SpeedPage,
+  errorComponent: ErrorPart,
 })
 
 const ms = (value: number) => (value < 1000 ? `${Math.round(value)} ms` : `${(value / 1000).toFixed(1)} s`)
@@ -38,8 +43,9 @@ const RATINGS = {
 
 function SpeedPage() {
   const { source, query } = useReport()
-  const { data, isPlaceholderData } = useQuery(vitalsQuery(source, query))
+  const { data, error, refetch, isPlaceholderData } = useQuery(vitalsQuery(source, query))
   const pages = Math.max(0, ...Object.values(data ?? {}).map((vital) => vital?.count ?? 0))
+  if (!data && error) return <Slab className="p-5 sm:p-6"><LoadError error={error} onRetry={refetch} /></Slab>
   return (
     <Slab className="p-5 sm:p-6" aria-label="Page speed">
       <h1 className="text-title font-semibold">For three in four page loads, it was at least this fast</h1>

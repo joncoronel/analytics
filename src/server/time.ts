@@ -77,6 +77,8 @@ export function resolvePeriod(period: Period, today: DateString, first: DateStri
 }
 
 export function comparedRange(range: DateRange, compare: NonNullable<Compare>): DateRange {
+  // In months, so that the chart sets March against a whole month and not against parts of two.
+  if (compare === 'previous' && defaultInterval(range) === 'month') return monthsBefore(range)
   if (compare === 'previous') {
     const length = countDays(range)
     return { from: addDays(range.from, -length), to: addDays(range.to, -length) }
@@ -84,6 +86,17 @@ export function comparedRange(range: DateRange, compare: NonNullable<Compare>): 
   const yearBack = (date: DateString) =>
     Temporal.PlainDate.from(date).subtract({ years: 1 }).toString()
   return { from: yearBack(range.from), to: yearBack(range.to) }
+}
+
+function monthsBefore({ from, to }: DateRange): DateRange {
+  const [start, end] = [Temporal.PlainDate.from(from), Temporal.PlainDate.from(to)]
+  const months = (end.year - start.year) * 12 + end.month - start.month + 1
+  const until = end.subtract({ months })
+  const isWholeMonth = end.day === end.daysInMonth
+  return {
+    from: start.subtract({ months }).toString(),
+    to: (isWholeMonth ? until.with({ day: until.daysInMonth }) : until).toString(),
+  }
 }
 
 export function defaultInterval(range: DateRange): Interval {

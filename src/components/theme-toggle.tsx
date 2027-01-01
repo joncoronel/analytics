@@ -19,21 +19,35 @@ const THEMES = [
 ] as const
 
 /** Runs before the page is painted, so it never flashes in the other theme. */
-export const THEME_SCRIPT = `(()=>{const q=matchMedia('(prefers-color-scheme: dark)');const f=()=>{let t;try{t=localStorage.getItem('theme')}catch{}document.documentElement.classList.toggle('dark',t==='dark'||(t!=='light'&&q.matches))};f();q.addEventListener('change',f);window.applyTheme=f})()`
+export const THEME_SCRIPT = `(()=>{const q=matchMedia('(prefers-color-scheme: dark)');let c;const f=(v)=>{let t=c=v||c;try{t=t||localStorage.getItem('theme')}catch{}document.documentElement.classList.toggle('dark',t==='dark'||(t!=='light'&&q.matches))};f();q.addEventListener('change',()=>f());window.applyTheme=f})()`
 
 declare global {
   interface Window {
-    applyTheme?: () => void
+    applyTheme?: (theme?: Theme) => void
   }
+}
+
+// A browser that blocks site data throws here. The theme then lasts until the next page load.
+function readTheme() {
+  try {
+    return (localStorage.getItem('theme') as Theme | null) ?? 'system'
+  } catch {
+    return 'system'
+  }
+}
+function keepTheme(value: Theme) {
+  try {
+    localStorage.setItem('theme', value)
+  } catch {}
 }
 
 export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme>('system')
-  useEffect(() => setTheme((localStorage.getItem('theme') as Theme | null) ?? 'system'), [])
+  useEffect(() => setTheme(readTheme()), [])
   const choose = (value: Theme) => {
     setTheme(value)
-    localStorage.setItem('theme', value)
-    window.applyTheme?.()
+    keepTheme(value)
+    window.applyTheme?.(value)
   }
   return (
     <DropdownMenu>

@@ -108,7 +108,7 @@ export async function seed(timeZone: string) {
     const stub = exports.Site.getByName(site.id)
     let rows: SeedRows = { sessions: [], events: [] }
     const now = Date.now()
-    const used = { id: 0 }
+    const used = new Set<number>()
     for (let ago = plan.daily ? DAYS : -1; ago >= 0; ago--) {
       makeDay(plan, now, ago, timeZone, rows, used)
       if (rows.sessions.length > 1500 || ago === 0) {
@@ -128,7 +128,7 @@ export async function seed(timeZone: string) {
 const dateOf = (time: number, timeZone: string) =>
   Temporal.Instant.fromEpochMilliseconds(time).toZonedDateTimeISO(timeZone).toPlainDate().toString()
 
-function makeDay(plan: Plan, now: number, ago: number, timeZone: string, rows: SeedRows, used: { id: number }) {
+function makeDay(plan: Plan, now: number, ago: number, timeZone: string, rows: SeedRows, used: Set<number>) {
   const date = Temporal.PlainDate.from(dateOf(now - ago * DAY, timeZone))
   const midnight = date.toZonedDateTime(timeZone).epochMilliseconds
   const isWeekend = date.dayOfWeek > 5
@@ -155,7 +155,12 @@ function makeDay(plan: Plan, now: number, ago: number, timeZone: string, rows: S
     const [country, region, city] = pick(PLACES)
     const [browser, os, device] = pick(DEVICES)
     const views = random() < 0.46 ? 1 : 2 + Math.floor(random() * 4)
-    const nextId = (time: number) => (used.id = Math.max(used.id + 1, Math.floor(time) * 1000))
+    const nextId = (time: number) => {
+      let id = Math.floor(time) * 1000
+      while (used.has(id)) id++
+      used.add(id)
+      return id
+    }
     const id = nextId(start)
     let time = start
     let entry = ''
@@ -167,37 +172,37 @@ function makeDay(plan: Plan, now: number, ago: number, timeZone: string, rows: S
       entry ||= path
       const engaged = Math.round((6 + random() ** 2 * 110) * 1000)
       const isSlow = device !== 'desktop'
-      rows.events.push([
-        i === 0 ? id : nextId(time), id, 'pageview', path, null, null, null, engaged, Math.round(30 + random() * 70),
-        i === 0
+      rows.events.push({
+        id: i === 0 ? id : nextId(time), session: id, name: 'pageview', path, engaged, scroll: Math.round(30 + random() * 70),
+        vitals: i === 0
           ? JSON.stringify({
               ttfb: Math.round(60 + random() * 260), fcp: Math.round((isSlow ? 900 : 500) + random() * 900),
               lcp: Math.round((isSlow ? 1500 : 800) + random() ** 2 * 2600), cls: Math.round(random() ** 4 * 220),
               inp: Math.round((isSlow ? 90 : 40) + random() ** 3 * 320),
             })
           : null,
-      ])
+      })
       count++
       time += engaged + 2000
+      if (time >= now) break
       for (const event of plan.events) {
         if (random() > event.chance / views) continue
         events++
-        rows.events.push([
-          nextId(time), id, event.name, path, JSON.stringify(event.props()),
-          event.amount ? event.amount * (1 + Math.floor(random() * 3)) : null, event.amount ? 'USD' : null, null, null, null,
-        ])
+        rows.events.push({
+          id: nextId(time), session: id, name: event.name, path, props: JSON.stringify(event.props()),
+          revenue: event.amount ? event.amount * (1 + Math.floor(random() * 3)) : null, currency: event.amount ? 'USD' : null,
+        })
       }
     }
-    if (random() < 0.012) rows.events.push([nextId(time), id, '404', '/old-page', null, null, null, null, null, null])
+    if (random() < 0.012 && time < now) rows.events.push({ id: nextId(time), session: id, name: '404', path: '/old-page' })
     const medium = source === 't.co' && random() < 0.2 ? 'social' : null
     // Some people come back the same day.
     const visitor = today.length && random() < 0.16 ? pick(today.map((v): [string, number] => [v, 1])) : `seed${id}`
     today.push(visitor)
-    rows.sessions.push([
-      id, visitor, Math.min(now, Math.floor(time)), count, events, entry, path, source, channelOf(source, medium),
-      source, medium, medium ? 'launch' : null, null, null, country, `${region}, ${country}`, `${city}, ${region}, ${country}`,
-      browser, os, device,
-    ])
+    rows.sessions.push({
+      id, visitor, last: Math.min(now, Math.floor(time)), pageviews: count, events, entry_path: entry, exit_path: path,
+      source, channel: channelOf(source, medium), referrer: source, medium, campaign: medium ? 'launch' : null,
+      country, region: `${region}, ${country}`, city: `${city}, ${region}, ${country}`, browser, os, device,
+    })
   }
-  rows.events.sort((a, b) => Number(a[0]) - Number(b[0]))
 }

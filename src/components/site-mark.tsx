@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 
+type SiteMarkProps = { name: string; domain: string; className?: string }
+
 /** The site's own icon, or the first letter of its name when it has none. */
-export function SiteMark({ name, domain, className }: { name: string; domain: string; className?: string }) {
+export function SiteMark(props: SiteMarkProps) {
+  // Another site's icon starts from nothing, also in the same place on the page.
+  return <Mark key={props.domain} {...props} />
+}
+
+function Mark({ name, domain, className }: SiteMarkProps) {
   const [state, setState] = useState<'loading' | 'ready' | 'none'>('loading')
   const image = useRef<HTMLImageElement>(null)
   // It may have loaded, or failed, before React was there to hear it.
   useEffect(() => {
     if (image.current?.complete) setState(image.current.naturalWidth ? 'ready' : 'none')
-  }, [domain])
+  }, [])
   return (
     <span
       aria-hidden
@@ -21,7 +28,6 @@ export function SiteMark({ name, domain, className }: { name: string; domain: st
       {state !== 'none' && (
         <img
           ref={image}
-          key={domain}
           src={`https://${domain}/favicon.ico`}
           alt=""
           referrerPolicy="no-referrer"

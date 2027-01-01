@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 
-/** A smooth curve through every point that never goes above or below its neighbors. */
-export function curve(values: number[], max: number) {
+/**
+ * A smooth curve through every point that never goes above or below its neighbors. Values
+ * are 0 to 1. `length` is how many points fit in the width, when there are more to come.
+ * `start` and `last` are the whole line in two parts: the last one may still change.
+ */
+export function curve(values: number[], length = values.length) {
   const n = values.length
-  const top = max || 1
-  const x = (i: number) => (n > 1 ? (i / (n - 1)) * 100 : 50)
-  const y = values.map((value) => 100 - (value / top) * 100)
-  if (n < 2) return { line: '', last: '' }
+  const x = (i: number) => (length > 1 ? (i / (length - 1)) * 100 : 50)
+  const y = values.map((value) => 100 - value * 100)
+  if (n === 0) return { whole: '', start: '', last: '' }
+  // With round ends, a line without a length is a dot.
+  if (n === 1) return { whole: `M${x(0)} ${y[0]}h0`, start: '', last: `M${x(0)} ${y[0]}h0` }
   const slope = y.slice(1).map((next, i) => next - y[i]!)
   const tangent = y.map((_, i) => {
     const before = slope[i - 1] ?? slope[i] ?? 0
@@ -14,24 +19,22 @@ export function curve(values: number[], max: number) {
     if (before * after <= 0) return 0
     return (2 * before * after) / (before + after)
   })
-  const step = 100 / (n - 1) / 3
+  const step = (x(1) - x(0)) / 3
   const parts = slope.map((_, i) => {
     const [a, b] = [y[i]!, y[i + 1]!]
     return `C${x(i) + step} ${a + tangent[i]! / 3} ${x(i + 1) - step} ${b - tangent[i + 1]! / 3} ${x(i + 1)} ${b}`
   })
-  return {
-    line: `M0 ${y[0]}${parts.slice(0, -1).join('')}`,
-    last: `M${x(n - 2)} ${y[n - 2]}${parts.at(-1)}`,
-  }
+  const start = `M${x(0)} ${y[0]}${parts.slice(0, -1).join('')}`
+  return { whole: start + parts.at(-1), start, last: `M${x(n - 2)} ${y[n - 2]}${parts.at(-1)}` }
 }
 
-/** A round number at or above the highest value, that splits in even steps. */
-export function niceMax(highest: number, steps = 4) {
-  if (highest <= steps) return steps
-  const rough = highest / steps
+/** A round number at or above the highest value, that splits in four even steps. */
+export function niceMax(highest: number) {
+  if (highest <= 4) return 4
+  const rough = highest / 4
   const power = 10 ** Math.floor(Math.log10(rough))
   const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((n) => n * power).find((n) => n >= rough && n % 1 === 0) ?? Math.ceil(rough)
-  return step * steps
+  return step * 4
 }
 
 export const prefersStill = () =>
@@ -47,8 +50,10 @@ function resample(values: number[], length: number) {
   })
 }
 
+const TWEEN = 450
+
 /** Moves from the old values to the new ones, so a line bends into its next shape. */
-export function useTween(target: number[], ms = 450) {
+export function useTween(target: number[]) {
   const [shown, setShown] = useState(target)
   const current = useRef(target)
   const key = target.join()
@@ -61,7 +66,7 @@ export function useTween(target: number[], ms = 450) {
     if (prefersStill() || from.join() === key) return show(target)
     const start = performance.now()
     let frame = requestAnimationFrame(function step(now) {
-      const t = Math.min(1, (now - start) / ms)
+      const t = Math.min(1, (now - start) / TWEEN)
       const eased = 1 - (1 - t) ** 4
       show(target.map((value, i) => from[i]! + (value - from[i]!) * eased))
       if (t < 1) frame = requestAnimationFrame(step)
@@ -69,47 +74,73 @@ export function useTween(target: number[], ms = 450) {
     return () => cancelAnimationFrame(frame)
     // The values themselves decide, not the array they come in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, ms])
+  }, [key])
   return shown.length === target.length ? shown : resample(shown, target.length)
 }
 
+/** How far a finger can be off, or move, and still mean the point it was on. */
+const SAME_TAP = 22
+const STEADY = 8
+
 /**
- * Which point the pointer is at. `plot` goes on the element the lines are drawn in.
+ * Which point the pointer is at. `plot` goes on the element the lines are drawn in. Points
+ * after `last` are still to come, and can't be picked.
  *
  * A finger sliding sideways reads like a mouse does, and lets go when it lifts. With
  * `keepsTap`, a tap picks a point that stays until the next tap somewhere else.
  */
-export function useScrub(length: number, { keepsTap = false } = {}) {
-  const [index, setIndex] = useState<number | null>(null)
+export function useScrub(length: number, { last, keepsTap = false }: { last?: number | null; keepsTap?: boolean } = {}) {
+  const [picked, setIndex] = useState<number | null>(null)
+  const index = picked !== null && picked < length ? picked : null
   const plot = useRef<HTMLDivElement>(null)
   /** This tap picked another point, so it only reads and opens nothing. */
   const isNewTap = useRef(false)
-  const point = useCallback(
-    (event: PointerEvent) => {
-      const box = plot.current?.getBoundingClientRect()
-      if (!box || box.width === 0 || length < 2) return
-      const at = ((event.clientX - box.left) / box.width) * (length - 1)
-      // A little room at the ends, and nothing when pointing at the names or numbers.
-      const next = at < -0.5 || at > length - 0.5 ? null : Math.min(length - 1, Math.max(0, Math.round(at)))
-      setIndex((old) => {
-        if (event.type === 'pointerdown') isNewTap.current = event.pointerType === 'touch' && old !== next
-        return next
-      })
-    },
-    [length],
-  )
-  const onPointerDown = useCallback(
-    (event: PointerEvent) => {
-      if (keepsTap) point(event)
-    },
-    [keepsTap, point],
-  )
-  const onPointerLeave = useCallback(
-    (event: PointerEvent) => {
-      if (!(keepsTap && event.pointerType === 'touch')) setIndex(null)
-    },
-    [keepsTap],
-  )
+  /** Where a finger went down, and what was picked before it did. */
+  const touch = useRef<{ x: number; index: number | null } | null>(null)
+  const end = Math.max(0, last ?? length - 1)
+
+  const at = (event: PointerEvent) => {
+    const box = plot.current?.getBoundingClientRect()
+    if (!box || box.width === 0 || length < 2) return null
+    const step = box.width / (length - 1)
+    const exact = (event.clientX - box.left) / step
+    // A little room at the ends, and nothing when pointing at the names or numbers.
+    const next = exact < -0.5 || exact > length - 0.5 ? null : Math.min(end, Math.max(0, Math.round(exact)))
+    return { next, off: index === null ? Infinity : Math.abs(exact - index) * step }
+  }
+  const onPointerDown = (event: PointerEvent) => {
+    isNewTap.current = false
+    if (!keepsTap || event.pointerType !== 'touch') return
+    const found = at(event)
+    if (!found) return
+    touch.current = { x: event.clientX, index }
+    // Days are a few pixels wide on a phone, so a second tap is rarely on the very same one.
+    if (found.off <= SAME_TAP) return
+    isNewTap.current = true
+    setIndex(found.next)
+  }
+  const onPointerMove = (event: PointerEvent) => {
+    if (touch.current && Math.abs(event.clientX - touch.current.x) < STEADY) return
+    const found = at(event)
+    if (!found) return
+    if (touch.current) {
+      isNewTap.current = true
+      // From here on every move counts, also back to where it began.
+      touch.current.x = Infinity
+    }
+    setIndex(found.next)
+  }
+  const onPointerUp = () => {
+    touch.current = null
+  }
+  /** The touch turned out to be a scroll, so it never picked anything. */
+  const onPointerCancel = () => {
+    if (touch.current) setIndex(touch.current.index)
+    touch.current = null
+  }
+  const onPointerLeave = (event: PointerEvent) => {
+    if (!(keepsTap && event.pointerType === 'touch')) setIndex(null)
+  }
   useEffect(() => {
     if (!keepsTap || index === null) return
     const away = (event: globalThis.PointerEvent) => {
@@ -119,10 +150,10 @@ export function useScrub(length: number, { keepsTap = false } = {}) {
     return () => document.removeEventListener('pointerdown', away)
   }, [keepsTap, index])
   return {
-    index: index !== null && index < length ? index : null,
+    index,
     setIndex,
     plot,
     isNewTap,
-    bind: { onPointerMove: point, onPointerDown, onPointerLeave },
+    bind: { onPointerMove, onPointerDown, onPointerUp, onPointerCancel, onPointerLeave },
   }
 }

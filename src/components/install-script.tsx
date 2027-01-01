@@ -3,7 +3,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { CopyButton } from '@/components/ui/cubby-ui/copy-button/copy-button'
+import { Copy } from '@/components/copy'
 import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
 import { ago } from '@/lib/format'
 import { sitesQuery } from '@/lib/queries'
@@ -23,7 +23,7 @@ export function InstallScript({ siteId, domain }: { siteId: string; domain: stri
     <>
       <div className="bg-muted mt-4 flex items-center gap-2 rounded-2xl py-2 pr-2 pl-4">
         <code className="min-w-0 flex-1 overflow-x-auto py-1.5 font-mono text-[0.8125rem] whitespace-nowrap [scrollbar-width:none]">{code}</code>
-        <CopyButton content={code} aria-label="Copy the script" />
+        <Copy content={code} aria-label="Copy the script" />
       </div>
       <p className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1" aria-live="polite">
         {last ? <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-5 shrink-0" strokeWidth={2} /> : <span className="live-dot" />}

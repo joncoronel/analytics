@@ -13,4 +13,6 @@ export function markForMorph(row: HTMLElement) {
   for (const element of document.querySelectorAll<HTMLElement>('[data-morph]')) {
     element.style.viewTransitionName = row.contains(element) ? element.dataset.morph! : ''
   }
+  // The dot under the pointer would be stretched along with the line.
+  for (const dot of row.querySelectorAll<HTMLElement>('[data-pointed]')) dot.style.visibility = 'hidden'
 }

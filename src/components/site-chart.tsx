@@ -3,14 +3,14 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { useState, type ReactNode } from 'react'
 import { Skeleton } from '@/components/ui/cubby-ui/skeleton/skeleton'
 import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/cubby-ui/tooltip'
 import { niceMax, useScrub } from '@/lib/chart'
 import { count, duration, percent, pointLabel, short } from '@/lib/format'
 import { notesByPoint } from '@/lib/notes'
-import { beforeLabel, periodLabel } from '@/lib/period'
+import { beforeWords, periodLabel } from '@/lib/period'
 import { cn } from '@/lib/utils'
 import type { Overview, Point } from '@/server/query'
 import { Change } from './change'
+import { Hint } from './hint'
 import { Plot } from './plot'
 import { useReport } from './report-context'
 import { Slab } from './slab'
@@ -31,12 +31,14 @@ export function SiteChart({ overview, isStale, actions }: { overview: Overview |
   const [metric, setMetric] = useState<Metric>('visitors')
   const series = overview?.series ?? []
   const before = overview?.previous?.series
-  const { index, setIndex, plot, bind, isNewTap } = useScrub(series.length, { keepsTap: true })
+  const { index, setIndex, plot, bind, isNewTap } = useScrub(series.length, { last: overview?.current, keepsTap: true })
   const point: Point | null = index === null ? null : (series[index] ?? null)
   const interval = overview?.interval ?? 'day'
 
-  const isOpen = typeof period === 'string' && period !== 'yesterday' && period !== 'last_month'
-  const isUnfinished = isOpen && index === series.length - 1
+  const current = overview?.current ?? null
+  const isUnfinished = index !== null && index === current
+  const notes = overview && overview.interval !== 'hour' ? notesByPoint(overview) : new Map<number, string[]>()
+  const note = index === null ? undefined : notes.get(index)?.join('. ')
   const values = series.map((p) => p[metric])
   const old = before?.map((p) => p[metric])
   const max = niceMax(Math.max(0, ...values, ...(old ?? [])))
@@ -83,18 +85,19 @@ export function SiteChart({ overview, isStale, actions }: { overview: Overview |
       </div>
 
       <div className="text-muted-foreground flex min-h-9 items-center justify-between gap-3 px-3 pt-3 text-xs">
-        <p aria-live="polite">
+        <p aria-live="polite" className="min-w-0 truncate">
           {point ? (
             <span className="text-foreground font-medium">{pointLabel(point.time, interval, true)}</span>
           ) : (
             <TextMorph value={periodLabel(period)} className="text-foreground font-medium" />
           )}
           {isUnfinished && ' so far'}
+          {note && <span className="text-foreground ml-1.5">{note}</span>}
         </p>
         {before && (
-          <p className="mr-auto flex items-center gap-1.5">
+          <p className="mr-auto flex shrink-0 items-center gap-1.5">
             <span aria-hidden className="bg-muted-foreground/60 h-0.5 w-4 rounded-full" />
-            {beforeLabel(period).replace('than the ', '').replace('than y', 'Y').replace(/^./, (letter) => letter.toUpperCase())}
+            {beforeWords(period).name}
           </p>
         )}
         {actions}
@@ -113,12 +116,12 @@ export function SiteChart({ overview, isStale, actions }: { overview: Overview |
               ))}
               {index !== null && <span aria-hidden className="bg-foreground/25 absolute inset-y-0 w-px" style={{ left: `${(index / Math.max(1, series.length - 1)) * 100}%` }} />}
               <div data-morph="site-chart" className="absolute inset-0" style={{ viewTransitionName: 'site-chart' }}>
-                <Plot values={values} before={old} max={max} isOpen={isOpen} index={index} className="size-full" />
+                <Plot values={values} before={old} max={max} current={current} index={index} className="size-full" />
               </div>
               {overview.totals.pageviews === 0 && (
                 <p className="text-muted-foreground absolute inset-0 grid place-items-center">Nobody came by in this period</p>
               )}
-              <Notes overview={overview} />
+              <Notes notes={notes} length={series.length} />
             </div>
             <div aria-hidden className="text-muted-foreground relative mt-7 ml-9 flex h-5 justify-between text-xs">
               {ticks(series).map(({ at, time }, i) => (
@@ -178,41 +181,32 @@ function Figure({ label, now, change, isStill }: FigureProps) {
 
 function Plain({ label, value, about }: { label: string; value: string | undefined; about: string }) {
   return (
-    <Tooltip>
-      <TooltipTrigger render={<div tabIndex={0} className="focus-visible:outline-ring rounded-2xl px-3 py-2.5 whitespace-nowrap focus-visible:outline-2 max-sm:pr-0" />}>
+    <Hint text={about} trigger={<button type="button" className="focus-visible:outline-ring cursor-help rounded-2xl px-3 py-2.5 text-left whitespace-nowrap focus-visible:outline-2 max-sm:pr-0" />}>
         <span className="text-muted-foreground block text-xs">{label}</span>
         {value === undefined ? <Skeleton className="my-1 h-6 w-14 rounded-md" /> : <TextMorph value={value} className={cn('block tabular-nums', value === 'Not measured' || value === 'None' ? 'text-muted-foreground leading-[1.9rem]' : 'text-title leading-[1.9rem] font-semibold')} />}
-      </TooltipTrigger>
-      <TooltipContent>{about}</TooltipContent>
-    </Tooltip>
+    </Hint>
   )
 }
 
 /** Your notes, as flags under the day they're about. */
-function Notes({ overview }: { overview: Overview }) {
-  const { series, interval } = overview
-  if (interval === 'hour' || series.length < 2) return null
-  return [...notesByPoint(overview)].map(([at, texts]) => (
-    <Tooltip key={at}>
-      <TooltipTrigger
-        render={
+function Notes({ notes, length }: { notes: Map<number, string[]>; length: number }) {
+  if (length < 2) return null
+  return [...notes].map(([at, texts]) => (
+    <Hint
+        key={at}
+        text={texts.map((text) => <span key={text} className="block">{text}</span>)}
+        trigger={
           <button
             type="button"
             aria-label={`Note: ${texts.join('. ')}`}
             onClick={(event) => event.stopPropagation()}
-            className="bg-secondary hover:bg-accent focus-visible:outline-ring absolute top-full mt-1 grid size-6 -translate-x-1/2 place-items-center rounded-full transition-[scale] duration-200 ease-out-expo hover:scale-115 focus-visible:outline-2"
-            style={{ left: `${(at / (series.length - 1)) * 100}%` }}
+            className="bg-secondary hover:bg-accent focus-visible:outline-ring absolute top-full mt-1 grid size-6 -translate-x-1/2 place-items-center rounded-full transition-[scale] duration-200 ease-out-expo motion-safe:hover:scale-115 focus-visible:outline-2"
+            style={{ left: `${(at / (length - 1)) * 100}%` }}
           />
         }
       >
         <HugeiconsIcon icon={Flag02Icon} className="size-3.5" strokeWidth={2.2} />
-      </TooltipTrigger>
-      <TooltipContent>
-        {texts.map((text) => (
-          <span key={text} className="block">{text}</span>
-        ))}
-      </TooltipContent>
-    </Tooltip>
+    </Hint>
   ))
 }
 

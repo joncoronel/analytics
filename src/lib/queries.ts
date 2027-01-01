@@ -1,6 +1,8 @@
 import { queryOptions, type Query as StoredQuery } from '@tanstack/react-query'
 import { getBreakdown, getLive, getOverview, getProperties, getVitals } from '@/functions/reports'
 import { getGlance, getShares, getSite, getSites } from '@/functions/sites'
+import { isTranslated } from '@/lib/dimensions'
+import { MAX_ROWS } from '@/server/query'
 import type {
   Breakdown,
   Compare,
@@ -53,7 +55,7 @@ export const overviewQuery = (source: Source, query: Query, compare: Compare) =>
     placeholderData: keepSame('overview', source),
   })
 
-export type BreakdownOptions = { search?: string; limit?: number; offset?: number; compare?: Compare }
+type BreakdownOptions = { search?: string; limit?: number; compare?: Compare }
 export const breakdownQuery = (
   source: Source,
   query: Query,
@@ -68,6 +70,25 @@ export const breakdownQuery = (
         : askShare(source.share, { report: 'breakdown', query, dimension, ...options }),
     placeholderData: keepSame('breakdown', source, dimension),
   })
+
+/** The top of a list, as the overview shows it. */
+export const PANEL_ROWS = 8
+export const panelQuery = (source: Source, query: Query, dimension: Dimension, compare: Compare) =>
+  breakdownQuery(source, query, dimension, { limit: PANEL_ROWS, compare })
+
+/** A list to search in. What the server can't search by its words comes in full, for `matches` to search. */
+export const searchQuery = (
+  source: Source,
+  query: Query,
+  dimension: Dimension,
+  { search = '', limit, compare }: { search?: string; limit: number; compare?: Compare },
+) =>
+  breakdownQuery(
+    source,
+    query,
+    dimension,
+    search && isTranslated(dimension) ? { limit: MAX_ROWS, compare } : { limit, search, compare },
+  )
 
 export const propertiesQuery = (source: Source, query: Query, event: string) =>
   queryOptions({

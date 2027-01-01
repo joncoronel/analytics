@@ -9,32 +9,31 @@ import { ScrollArea } from '@/components/ui/cubby-ui/scroll-area/scroll-area'
 import { Skeleton } from '@/components/ui/cubby-ui/skeleton/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/cubby-ui/toggle-group'
 import { TransitionPanel, TransitionPanelView } from '@/components/ui/cubby-ui/transition-panel'
-import { DIMENSIONS, filterWords, valueLabel } from '@/lib/dimensions'
+import { DIMENSIONS, filterWords, isTranslated, matches, valueLabel } from '@/lib/dimensions'
 import { count } from '@/lib/format'
 import { POPUP } from '@/lib/popup'
 import { usePreload } from '@/lib/preload'
-import { breakdownQuery, type Source } from '@/lib/queries'
+import { searchQuery, type Source } from '@/lib/queries'
 import type { Filter, Query } from '@/server/query'
+import { LoadError } from './load-error'
 import { useReport } from './report-context'
 
 const CHOICES = ['source', 'channel', 'page', 'entry', 'country', 'city', 'device', 'browser', 'os', 'event', 'campaign'] as const
 type Choice = (typeof CHOICES)[number]
 
-// Names and values differ for these, so they're searched here and not by the server.
-const isTranslated = (choice: Choice) => choice === 'country' || choice === 'event' || choice === 'device'
 const valuesQuery = (source: Source, query: Query, choice: Choice, search = '') =>
-  breakdownQuery(source, query, choice, isTranslated(choice) ? { limit: 300 } : { limit: 50, search })
+  searchQuery(source, query, choice, { limit: 50, search })
 
 /** The filters that are on. Each says what it does, and goes away with a click. */
 export function FilterChips() {
   const { filters, toggle, change } = useReport()
   if (filters.length === 0) return null
   return (
-    <ul aria-label="Filters" className="flex flex-wrap items-center gap-2">
+    <ul aria-label="Filters" className="flex w-max items-center gap-1.5">
       {filters.map((filter) => {
         const { subject, operator, values } = filterWords(filter)
         return (
-          <li key={JSON.stringify(filter)} className="transition-[opacity,scale] duration-200 ease-out-cubic starting:scale-95 starting:opacity-0">
+          <li key={JSON.stringify(filter)} className="transition-[opacity,scale] duration-200 ease-out-cubic motion-safe:starting:scale-95 starting:opacity-0">
             <Button
               variant="primary"
               size="sm"
@@ -60,7 +59,7 @@ export function FilterChips() {
 }
 
 export function AddFilter() {
-  const { filters, source, query } = useReport()
+  const { isFull, source, query } = useReport()
   const preload = usePreload()
   const [isOpen, setOpen] = useState(false)
   const [step, setStep] = useState<'choices' | 'values'>('choices')
@@ -81,7 +80,7 @@ export function AddFilter() {
         }
       }}
     >
-      <PopoverTrigger render={<Button variant="secondary" disabled={filters.length >= 10} leadingIcon={<HugeiconsIcon icon={FilterHorizontalIcon} strokeWidth={2} />} />}>
+      <PopoverTrigger render={<Button variant="secondary" disabled={isFull} leadingIcon={<HugeiconsIcon icon={FilterHorizontalIcon} strokeWidth={2} />} />}>
         Filter
       </PopoverTrigger>
       <PopoverContent {...POPUP} align="end" className="w-72" viewportClassName="p-0">
@@ -129,10 +128,8 @@ function PickValue({ choice, searchRef, onBack, onDone }: PickValueProps) {
   const [operator, setOperator] = useState<Filter['operator']>('is')
   const [text, setText] = useState('')
   const search = useDeferredValue(text.trim())
-  const { data } = useQuery(valuesQuery(source, query, choice, search))
-  const rows = data?.rows.filter(
-    ({ value }) => !isTranslated(choice) || valueLabel(choice, value).name.toLowerCase().includes(search.toLowerCase()),
-  )
+  const { data, error, refetch } = useQuery(valuesQuery(source, query, choice, search))
+  const rows = data?.rows.filter(({ value }) => !isTranslated(choice) || matches(choice, value, search))
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
@@ -153,7 +150,8 @@ function PickValue({ choice, searchRef, onBack, onDone }: PickValueProps) {
       <ScrollArea className="max-h-72">
       <ul aria-label={DIMENSIONS[choice].title}>
         {/* As tall as a full list, so the menu doesn't grow again when the values arrive. */}
-        {!rows && Array.from({ length: 8 }, (_, i) => <li key={i} className="flex h-9 items-center"><Skeleton className="h-6 w-full rounded-md" /></li>)}
+        {!rows && error && <li className="px-3"><LoadError error={error} onRetry={refetch} /></li>}
+        {!rows && !error && Array.from({ length: 8 }, (_, i) => <li key={i} className="flex h-9 items-center"><Skeleton className="h-6 w-full rounded-md" /></li>)}
         {rows?.map(({ value, visitors }) => {
           const { name, rest } = valueLabel(choice, value)
           return (
@@ -169,7 +167,7 @@ function PickValue({ choice, searchRef, onBack, onDone }: PickValueProps) {
                 <span className="truncate">
                   {name} {rest && <span className="text-muted-foreground">{rest}</span>}
                 </span>
-                <span className="text-muted-foreground tabular-nums">{count(visitors)}</span>
+                <span className="text-muted-foreground tabular-nums">{count(visitors)}<span className="sr-only"> visitors</span></span>
               </button>
             </li>
           )

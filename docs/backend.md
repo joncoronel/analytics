@@ -26,9 +26,9 @@ await getBreakdown({ data: { siteId, query, dimension: 'page', limit: 10 } })
 
 **Periods:** `today`, `yesterday`, `7d`, `30d`, `90d`, `month`, `last_month`, `year`, `12mo`, `all`, or `{ from, to }` with days such as `2026-12-31`. Days are those of the site's time zone.
 
-**Comparing:** `compare` is `previous`, `year` or `null`. When the period ends today, the earlier totals stop at the same time of day. The earlier chart shows its days in full. When the earlier period starts before the site's first visit, there is nothing to compare with: `previous` and `previousVisitors` are `null`.
+**Comparing:** `compare` is `previous`, `year` or `null`. When the period ends today, the earlier totals stop at the same time of day. The earlier chart shows its days in full. When the earlier period starts before the site's first visit, there is nothing to compare with: `previous`, `previousVisitors` and `previousEvents` are `null`. Periods over 92 days are compared by whole months, so January stands next to a month and not next to parts of two.
 
-**Chart points:** `interval` is `hour`, `day`, `week` or `month`, and is picked for you when left out. Empty hours and days are included.
+**Chart points:** `interval` is `hour`, `day`, `week` or `month`, and is picked for you when left out. Empty hours and days are included. `current` is the place of the point that is going on now: don't draw or compare the ones after it. It's `null` when the period is over.
 
 **Dimensions:** `source`, `channel`, `referrer`, `medium`, `campaign`, `term`, `content`, `country`, `region`, `city`, `browser`, `os`, `device`, `entry`, `exit`, `page`, `event`, `missing_page`. Channels are AI, Search, Social, Email, Paid, Referral and Direct.
 

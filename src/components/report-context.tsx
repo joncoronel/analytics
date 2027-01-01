@@ -1,8 +1,8 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
-import { DEFAULT_PERIOD } from '@/lib/period'
+import { message } from '@/lib/message'
 import type { Source } from '@/lib/queries'
-import type { SiteSearch } from '@/lib/search'
-import type { Compare, Filter, Period, Query } from '@/server/query'
+import { reportOf, type SiteSearch } from '@/lib/search'
+import { MAX_FILTERS, MAX_SHARE_FILTERS, type Compare, type Filter, type Period, type Query } from '@/server/query'
 
 type Report = {
   source: Source
@@ -14,6 +14,8 @@ type Report = {
   /** Adds the filter, or takes it off when it's already there. */
   toggle: (filter: Filter) => void
   isOn: (filter: Filter) => boolean
+  /** No more filters fit. */
+  isFull: boolean
 }
 
 const Context = createContext<Report | null>(null)
@@ -31,19 +33,25 @@ export function ReportProvider({
   children: ReactNode
 }) {
   const report = useMemo<Report>(() => {
-    const period = search.period ?? DEFAULT_PERIOD
-    const filters = search.filters ?? []
+    const { query, compare } = reportOf(search)
+    const { period, filters } = query
+    const most = 'share' in source ? MAX_SHARE_FILTERS : MAX_FILTERS
     const same = (a: Filter) => (b: Filter) => JSON.stringify(a) === JSON.stringify(b)
     return {
       source,
       period,
       filters,
-      query: { period, filters },
-      compare: search.compare === false || period === 'all' ? null : 'previous',
+      query,
+      compare,
       change,
       isOn: (filter) => filters.some(same(filter)),
+      isFull: filters.length >= most,
       toggle: (filter) => {
         const isOn = filters.some(same(filter))
+        if (!isOn && filters.length >= most) {
+          message.error({ title: `${most} filters is the most`, description: 'Take one off first.' })
+          return
+        }
         const next = isOn ? filters.filter((other) => !same(filter)(other)) : [...filters, filter]
         change({ filters: next.length ? next : undefined })
       },
