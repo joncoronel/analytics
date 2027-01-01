@@ -11,8 +11,10 @@ export type JobState = {
   lastMonthly?: string
   lastSpike?: number
   isQuiet?: boolean
-  failures?: number
-  isDown?: boolean
+  /** The domain that answered without www in front. */
+  answered?: string
+  /** The domain that a mail said is down. */
+  mailedDown?: string
 }
 
 type ShareRow = {
@@ -66,6 +68,19 @@ export class Registry extends DurableObject {
   get(id: string): SiteInfo | null {
     const row = this.ctx.storage.sql
       .exec<SiteRow>('SELECT id, created, settings FROM sites WHERE id = ?', id)
+      .toArray()
+      .at(0)
+    return row ? toSite(row) : null
+  }
+
+  /** The site with this domain, when its status page is on. */
+  withStatusPage(domain: string): SiteInfo | null {
+    const row = this.ctx.storage.sql
+      .exec<SiteRow>(
+        `SELECT id, created, settings FROM sites
+         WHERE settings ->> 'domain' = ? AND settings ->> 'statusPage' = 1 LIMIT 1`,
+        domain.toLowerCase(),
+      )
       .toArray()
       .at(0)
     return row ? toSite(row) : null

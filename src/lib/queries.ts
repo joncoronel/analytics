@@ -1,5 +1,5 @@
 import { queryOptions, type Query as StoredQuery } from '@tanstack/react-query'
-import { getBreakdown, getLive, getOverview, getProperties, getVitals } from '@/functions/reports'
+import { getBreakdown, getLive, getOverview, getProperties, getUptime, getVitals } from '@/functions/reports'
 import { getGlance, getShares, getSite, getSites } from '@/functions/sites'
 import type {
   Breakdown,
@@ -100,6 +100,13 @@ export const liveQuery = (siteId: string) =>
     queryFn: (): Promise<Live> => getLive({ data: { siteId } }),
     refetchInterval: 5_000,
     staleTime: 0,
+  })
+
+export const uptimeQuery = (siteId: string) =>
+  queryOptions({
+    queryKey: ['uptime', siteId],
+    queryFn: () => getUptime({ data: { siteId } }),
+    refetchInterval: 60_000,
   })
 
 export const glanceQuery = (period: Period) =>

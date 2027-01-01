@@ -3,6 +3,7 @@ import { createRouter as createTanStackRouter, type AnyRouter } from '@tanstack/
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { ErrorPage, NotFoundPage } from './components/page-states'
 import { ReportError } from './lib/queries'
+import { statusRewrite } from './lib/status-host'
 import { routeTree } from './routeTree.gen'
 
 export function getRouter() {
@@ -21,6 +22,7 @@ export function getRouter() {
   if (typeof window !== 'undefined') animateBack(() => router)
   const router = createTanStackRouter({
     routeTree,
+    rewrite: statusRewrite,
     context: { queryClient },
     scrollRestoration: true,
     defaultPreload: 'intent',

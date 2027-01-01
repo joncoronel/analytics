@@ -34,6 +34,7 @@ const TABS = [
   { to: '/sites/$siteId/live', id: '/sites/$siteId/live', label: 'Live', tools: null },
   { to: '/sites/$siteId/events', id: '/sites/$siteId/events', label: 'Events', tools: 'plain' },
   { to: '/sites/$siteId/speed', id: '/sites/$siteId/speed', label: 'Speed', tools: 'plain' },
+  { to: '/sites/$siteId/uptime', id: '/sites/$siteId/uptime', label: 'Uptime', tools: null },
   { to: '/sites/$siteId/settings', id: '/sites/$siteId/settings', label: 'Settings', tools: null },
 ] as const
 

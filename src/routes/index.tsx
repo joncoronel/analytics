@@ -15,7 +15,7 @@ import { Switch } from '@/components/ui/cubby-ui/switch/switch'
 import type { Interval, Overview } from '@/server/query'
 import { alignSites } from '@/lib/align'
 import { useScrub } from '@/lib/chart'
-import { count, pointLabel } from '@/lib/format'
+import { count, inWords, pointLabel } from '@/lib/format'
 import { DEFAULT_PERIOD, beforeWords, periodLabel } from '@/lib/period'
 import { glanceQuery } from '@/lib/queries'
 import { PeriodSearch } from '@/lib/search'
@@ -244,6 +244,11 @@ function Row({ site, index, max }: RowProps) {
               <span className="flex items-center gap-1 text-xs font-medium transition-[opacity,translate] duration-200 ease-out-expo starting:opacity-0 motion-safe:starting:translate-y-1">
                 <HugeiconsIcon icon={Flag02Icon} className="size-3.5 shrink-0" strokeWidth={2.2} />
                 <span className="truncate">{note}</span>
+              </span>
+            ) : status.downMinutes ? (
+              <span className="text-live-text flex items-center gap-1.5 text-xs font-medium whitespace-nowrap">
+                <span className="live-dot" />
+                Down for {inWords(status.downMinutes, true)}
               </span>
             ) : status.live > 0 ? (
               <span className="text-live-text flex items-center gap-1.5 text-xs font-medium">

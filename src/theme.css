@@ -2,7 +2,7 @@
  * What this app changes about the Cubby UI theme in styles.css, which is as little as it can.
  *
  * Controls are ink, not blue, so that blue has one job: --data is numbers drawn as shapes.
- * --live is what happens right now, and nothing else.
+ * --live is what happens right now, and nothing else. --down is when a site didn't answer.
  *
  * This comes after styles.css, so its :root wins from .dark there too. Whatever is set
  * for light here needs a value for dark here as well.
@@ -25,6 +25,7 @@
 
   --data: oklch(0.6 0.15 237);
   --data-soft: color-mix(in oklab, var(--data) 14%, transparent);
+  --down: #c9302c;
   --live: #e0562f;
   --live-text: oklch(0.53 0.165 36);
 }
@@ -39,6 +40,7 @@
 
   --data: oklch(0.69 0.145 235);
   --data-soft: color-mix(in oklab, var(--data) 22%, transparent);
+  --down: #e5534b;
   --live: #e8683f;
   --live-text: oklch(0.755 0.145 42);
 }
@@ -47,6 +49,7 @@
   --font-sans: var(--font-app-sans);
   --color-data: var(--data);
   --color-data-soft: var(--data-soft);
+  --color-down: var(--down);
   --color-live: var(--live);
   --color-live-text: var(--live-text);
 

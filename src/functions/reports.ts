@@ -10,6 +10,7 @@ import {
   type Live,
   type Overview,
   type PropertyBreakdown,
+  type Uptime,
   type Vitals,
 } from '../server/query'
 import { adminOnly } from './admin-only'
@@ -46,3 +47,9 @@ export const getLive = createServerFn({ method: 'GET' })
   .middleware([adminOnly])
   .validator(siteId)
   .handler(({ data }): Promise<Live> => siteOf(data.siteId).live())
+
+/** Whether the site answered over the last 90 days. */
+export const getUptime = createServerFn({ method: 'GET' })
+  .middleware([adminOnly])
+  .validator(siteId)
+  .handler(({ data }): Promise<Uptime> => siteOf(data.siteId).uptime())

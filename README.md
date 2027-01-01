@@ -44,9 +44,15 @@ Open your site once with `?stats=off` to leave your own visits out in that brows
 
 Days that are over are added up once, at 3:00 (`src/server/reports.ts`), so a long period is as quick as a short one. With filters, the events themselves are read, a day at a time.
 
+## Uptime
+
+Every site is asked for its home page every 5 minutes, unless you turn that off in its settings. Two failures in a row are an outage: no answer within 10 seconds, or an error from 500 up. It starts to count with the first answer, so a site that isn't online yet doesn't show as down.
+
+Turn on "Public status page" in the settings to show it to everyone at `/status/example.com`. For an address of its own, add `status.example.com` to `domains` in `cloudflare.config.ts` and deploy. The domain must be in the same Cloudflare account. Only the status page is there, so don't put the dashboard at an address that starts with `status.`. Checks run on Cloudflare, so an outage of Cloudflare itself can stop both the checks and the page.
+
 ## Deploy
 
-1. In Cloudflare Zero Trust, add an Access application for the address, with a policy for yourself. Make these paths public: `/s.js`, `/api/track`, `/api/share/*`, `/share/*`, `/assets/*` and `/icon.svg`.
+1. In Cloudflare Zero Trust, add an Access application for the address, with a policy for yourself. Make these paths public: `/s.js`, `/api/track`, `/api/share/*`, `/share/*`, `/api/status/*`, `/status/*`, `/assets/*` and `/icon.svg`.
 2. Put its team address and audience tag in `cloudflare.config.ts` (`ACCESS_TEAM`, `ACCESS_AUDIENCE`). Until then nobody gets in.
 3. For emails, set up a domain in Cloudflare Email Sending, and put an address on it in `EMAIL_FROM`.
 4. `pnpm run deploy`

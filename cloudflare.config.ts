@@ -9,8 +9,13 @@ export default defineConfig({
   worker: {
     name: 'analytics',
     compatibilityDate: '2026-12-17',
-    compatibilityFlags: ['nodejs_compat'],
+    // The second one: without it, a site on the same domain as this Worker is asked for its
+    // page in a way that skips Cloudflare, and then it can look down while it isn't.
+    compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
     entrypoint,
+    // The addresses of the dashboard and of status pages (README.md). Their domains must be in this
+    // Cloudflare account.
+    // domains: ['stats.example.com', 'status.example.com'],
     env: {
       // The Cloudflare Access application in front of this Worker (src/server/access.ts).
       // Neither is a secret, but without both nobody gets in.

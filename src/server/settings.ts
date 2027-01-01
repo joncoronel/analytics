@@ -28,8 +28,12 @@ const fields = {
   spikeAlert: z.int().min(1).nullable(),
   /** Mail when no event came in for this many hours. */
   quietAlert: z.int().min(1).max(720).nullable(),
-  /** Mail when the site's home page doesn't answer, and when it does again. */
+  /** Ask for the site's home page every 5 minutes, and keep whether it answers. */
+  uptimeCheck: z.boolean(),
+  /** Mail when it doesn't answer, and when it does again. Needs `uptimeCheck`. */
   uptimeAlert: z.boolean(),
+  /** Show that to everyone, at /status/DOMAIN. */
+  statusPage: z.boolean(),
 }
 
 export const SiteSettings = z.object({
@@ -40,7 +44,9 @@ export const SiteSettings = z.object({
   monthlyReport: fields.monthlyReport.default(false),
   spikeAlert: fields.spikeAlert.default(null),
   quietAlert: fields.quietAlert.default(null),
+  uptimeCheck: fields.uptimeCheck.default(true),
   uptimeAlert: fields.uptimeAlert.default(false),
+  statusPage: fields.statusPage.default(false),
 })
 export type SiteSettings = z.infer<typeof SiteSettings>
 export type SiteInfo = SiteSettings & { id: string; created: number }
