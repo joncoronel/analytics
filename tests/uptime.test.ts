@@ -1,8 +1,9 @@
-import { env } from 'cloudflare:workers'
+import { env, exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { statusRewrite } from '../src/lib/status-host'
 import { runJobs } from '../src/server/jobs'
 import type { PublicStatus } from '../src/server/status-api'
-import { DAY, HOUR, MINUTE, NOON, createSite, registry, send, setTime, siteOf, stubFetch } from './helpers'
+import { DAY, HOUR, MINUTE, NOON, accessToken, createSite, registry, send, setTime, siteOf, stubFetch } from './helpers'
 
 const mails: { subject: string }[] = []
 beforeEach(() => {
@@ -110,6 +111,28 @@ describe('the status page', () => {
 
   it.each(['', 'nope.test', '%E0%A4%A', 'status.test/more', "' OR 1=1"])('is not at %j', async (domain) => {
     expect((await get(domain)).status).toBe(404)
+  })
+
+  it('has an address of its own, with nothing else there', async () => {
+    await createSite({ domain: 'own.test', statusPage: true })
+    const at = async (path: string, init?: RequestInit) =>
+      (await exports.default.fetch(new Request(`https://status.own.test${path}`, init))).status
+    expect(await at('/')).toBe(200)
+    expect(await at('/api/status/own.test')).toBe(200)
+    const token = { headers: { 'cf-access-jwt-assertion': await accessToken() } }
+    for (const path of ['/sites/new', '/api/sites', '/_serverFn/x', '/share/x', '/api/track', '/status']) {
+      expect([path, await at(path, token)]).toEqual([path, 404])
+    }
+  })
+
+  it('moves between both addresses', () => {
+    const move = (way: 'input' | 'output', from: string) => statusRewrite[way]({ url: new URL(from) }).href
+    expect(move('input', 'https://status.own.test/')).toBe('https://status.own.test/status/own.test')
+    expect(move('output', 'https://status.own.test/status/own.test')).toBe('https://status.own.test/')
+    for (const url of ['https://stats.test/', 'https://stats.test/status/own.test', 'https://status.own.test/status/other.test']) {
+      expect(move('output', url)).toBe(url)
+    }
+    expect(move('input', 'https://stats.test/')).toBe('https://stats.test/')
   })
 
   it('can only be read', async () => {

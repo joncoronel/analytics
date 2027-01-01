@@ -13,6 +13,9 @@ export default defineConfig({
     // page in a way that skips Cloudflare, and then it can look down while it isn't.
     compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
     entrypoint,
+    // The addresses of the dashboard and of status pages (README.md). Their domains must be in this
+    // Cloudflare account.
+    // domains: ['stats.example.com', 'status.example.com'],
     env: {
       // The Cloudflare Access application in front of this Worker (src/server/access.ts).
       // Neither is a secret, but without both nobody gets in.

@@ -65,7 +65,7 @@ To add a site, a screen should show this, with the site's id:
 
 ## Status pages
 
-With `statusPage` on, `/status/DOMAIN` is open to everyone. `GET /api/status/DOMAIN` gives `{ name, domain, uptime }`, with the same `uptime` as `getUptime`. Nothing else about a site belongs there.
+With `statusPage` on, `/status/DOMAIN` is open to everyone. `GET /api/status/DOMAIN` gives `{ name, domain, uptime }`, with the same `uptime` as `getUptime`. At `status.DOMAIN` the page is at `/`, and nothing else of the app is there. Nothing else about a site belongs there.
 
 ## Shared dashboards
 

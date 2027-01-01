@@ -1,3 +1,4 @@
+import { statusDomain } from '../lib/status-host'
 import { isAdmin, isFromElsewhere } from './access'
 import { handleApi } from './api'
 import { handleShare } from './share-api'
@@ -6,7 +7,12 @@ import { handleTrack } from './track'
 
 /** Decides who answers a request, and who may ask. `app` is the dashboard. */
 export async function route(request: Request, app: () => Response | Promise<Response>) {
-  const { pathname } = new URL(request.url)
+  const { pathname, hostname } = new URL(request.url)
+  // status.example.com is for visitors of example.com, so nothing but its status page is there.
+  if (statusDomain(hostname)) {
+    if (pathname.startsWith('/api/status/')) return handleStatus(request)
+    return pathname === '/' ? app() : new Response('Not found', { status: 404 })
+  }
   // Open to everyone. Cloudflare Access lets the same addresses through (README.md).
   if (pathname === '/api/track') return handleTrack(request)
   if (pathname.startsWith('/api/share/')) return handleShare(request)

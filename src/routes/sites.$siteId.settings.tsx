@@ -135,6 +135,9 @@ function Uptime({ site }: { site: SiteInfo }) {
             <Copy content={`${origin}${path}`} aria-label="Copy the address of the status page" />
           </p>
         )}
+        {site.statusPage && (
+          <p className="text-muted-foreground mt-2 text-xs">It can also be at status.{site.domain}, once you connect that to this app. The README says how.</p>
+        )}
       </div>
     </Part>
   )
