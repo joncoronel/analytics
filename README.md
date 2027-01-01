@@ -58,6 +58,8 @@ Turn on "Public status page" in the settings to show it to everyone at `/status/
 4. For emails, set up a domain in Cloudflare Email Sending, and put an address on it in `EMAIL_FROM`.
 5. `pnpm run deploy`
 
+After that first time, merging into `main` deploys: Cloudflare runs the type check, the tests and the build, and goes live only if all three pass. This is set in the dashboard (Worker `analytics` > Settings > Builds), with `pnpm typecheck && pnpm test && pnpm build` as the build command and `npx cf deploy --prebuilt` as the deploy command. Other branches aren't built.
+
 Scripts and agents can use the API in `src/server/api.ts` with an Access service token.
 
 ## Where things are

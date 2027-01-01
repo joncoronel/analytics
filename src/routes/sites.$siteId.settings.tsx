@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/cubby-ui/input'
 import { Label } from '@/components/ui/cubby-ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/cubby-ui/select'
 import { Switch } from '@/components/ui/cubby-ui/switch/switch'
-import { createShare, deleteShare, deleteSite, updateSite } from '@/functions/sites'
+import { createShare, deleteShare, deleteSite, sendReportNow, updateSite } from '@/functions/sites'
 import { filterWords } from '@/lib/dimensions'
 import { dayFull } from '@/lib/format'
 import { message } from '@/lib/message'
@@ -147,6 +147,11 @@ function Mail({ site }: { site: SiteInfo }) {
   const recipients = text.split(/[,\s]+/).filter(Boolean)
   const isChanged = recipients.join() !== site.recipients.join()
   const hasNone = site.recipients.length === 0
+  const send = useMutation({
+    mutationFn: () => sendReportNow({ data: { siteId: site.id } }),
+    onSuccess: () => message.success({ title: 'The report is on its way', description: `To ${site.recipients.join(', ')}. Look in spam too.` }),
+    onError: () => message.error({ title: "The report wasn't sent", description: 'Check the addresses and try again.' }),
+  })
   return (
     <Part title="Emails" about="Reports, and a warning when something is off.">
       <form
@@ -168,7 +173,13 @@ function Mail({ site }: { site: SiteInfo }) {
         <Toggle label="When the site is down" about={site.uptimeCheck ? 'And when it\'s back' : 'Turn on the check above first'} isOn={site.uptimeAlert} isOff={hasNone || !site.uptimeCheck} onChange={(uptimeAlert) => save.mutate({ uptimeAlert })} />
         <Limit label="When it gets busy" before="More than" after="people at once" first={50} value={site.spikeAlert} isOff={hasNone} onChange={(spikeAlert) => save.mutate({ spikeAlert })} />
         <Limit label="When visits stop" before="None for" after="hours" first={24} most={720} value={site.quietAlert} isOff={hasNone} onChange={(quietAlert) => save.mutate({ quietAlert })} />
-        {hasNone && <p className="text-muted-foreground mt-3 text-xs">Add an address first.</p>}
+        {hasNone ? (
+          <p className="text-muted-foreground mt-3 text-xs">Add an address first.</p>
+        ) : (
+          <Button variant="secondary" className="mt-3" disabled={isChanged || send.isPending} onClick={() => send.mutate()}>
+            {send.isPending ? 'Sending' : 'Send a report now'}
+          </Button>
+        )}
       </div>
     </Part>
   )

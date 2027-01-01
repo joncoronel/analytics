@@ -22,8 +22,8 @@ export default defineConfig({
       ACCESS_TEAM: text('https://small-cell-4ca3.cloudflareaccess.com'),
       ACCESS_AUDIENCE: text('fe46cde963dc794276c822044f214b1f3cbd3cc98f4830d2f09fd4f3ce281d26'), // its audience tag (AUD)
       // Sends reports and alerts. The domain must be set up in Cloudflare Email Sending.
-      // Empty turns all email off.
-      EMAIL_FROM: text(''), // "stats@example.com"
+      // Empty turns all email off. Under stats., so nothing changes for the mail at joncoronel.com.
+      EMAIL_FROM: text('analytics@stats.joncoronel.com'),
       EMAIL: bindings.sendEmail(),
     },
     exports: {

@@ -125,7 +125,8 @@ async function reports(site: SiteInfo, state: JobState, now: number) {
   }
 }
 
-async function sendReport(site: SiteInfo, name: string, period: Period) {
+/** False when there is nobody to send it to, or email is off. */
+export async function sendReport(site: SiteInfo, name: string, period: Period) {
   const stub = exports.Site.getByName(site.id)
   const query = { period }
   const overview = await stub.overview(OverviewInput.parse({ query, compare: 'previous' }))
