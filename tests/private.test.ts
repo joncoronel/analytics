@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers'
 import { generateKeyPair } from 'jose'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { z } from 'zod'
-import { runJobs } from '../src/server/jobs'
+import { runJobs, sendReport } from '../src/server/jobs'
 import type { Overview } from '../src/server/query'
 import { ShareInput, SiteChanges } from '../src/server/settings'
 import {
@@ -242,6 +242,15 @@ describe('jobs', () => {
     await runJobs(first)
     expect(mails.map(({ subject }) => subject)).toContain('Shop: your month in numbers')
     expect(mails).toHaveLength(2)
+  })
+
+  it('send a report now, also on the first day, and to nobody without an address', async () => {
+    const site = await createSite({ recipients })
+    await track(site)
+    expect(await sendReport(site, 'week', '7d')).toBe(true)
+    expect(mails).toHaveLength(1)
+    expect(mails[0]?.subject).toBe('Shop: your week in numbers')
+    expect(await sendReport({ ...site, recipients: [] }, 'week', '7d')).toBe(false)
   })
 
   it('try a report again when the mail fails', async () => {

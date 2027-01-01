@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { exports } from 'cloudflare:workers'
 import { z } from 'zod'
 import { glance, type SiteGlance } from '../server/glance'
+import { sendReport } from '../server/jobs'
 import { Period, type Note } from '../server/query'
 import {
   ShareInput,
@@ -57,6 +58,15 @@ export const updateSite = createServerFn({ method: 'POST' })
   .handler(
     ({ data }): Promise<SiteInfo | null> => registry().update(data.siteId, data.changes),
   )
+
+/** Mails the last 7 days to the site's recipients, to see what a report looks like and that it arrives. */
+export const sendReportNow = createServerFn({ method: 'POST' })
+  .middleware([adminOnly])
+  .validator(siteId)
+  .handler(async ({ data }) => {
+    const site = await registry().get(data.siteId)
+    if (!site || !(await sendReport(site, 'week', '7d'))) throw new Error('Nothing was sent')
+  })
 
 /** Deletes the site and all its numbers for good. */
 export const deleteSite = createServerFn({ method: 'POST' })
