@@ -1,0 +1,100 @@
+import type { Compare, Interval, Period } from './query'
+
+export const MINUTE = 60_000
+export const HOUR = 60 * MINUTE
+export const DAY = 24 * HOUR
+
+/** A day as "2026-12-31". Which moments it covers depends on the time zone. */
+export type DateString = string
+export type DateRange = { from: DateString; to: DateString }
+
+export function isTimeZone(value: string) {
+  try {
+    Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(value)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function localTime(now: number, timeZone: string) {
+  return Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(timeZone)
+}
+export function localDate(now: number, timeZone: string): DateString {
+  return localTime(now, timeZone).toPlainDate().toString()
+}
+
+/** When the day starts and ends, in ms. Days are 23 or 25 hours when the clock changes. */
+export function dayBounds(date: DateString, timeZone: string) {
+  const day = Temporal.PlainDate.from(date)
+  return {
+    start: day.toZonedDateTime(timeZone).epochMilliseconds,
+    end: day.add({ days: 1 }).toZonedDateTime(timeZone).epochMilliseconds,
+  }
+}
+
+export function addDays(date: DateString, days: number): DateString {
+  return Temporal.PlainDate.from(date).add({ days }).toString()
+}
+
+/** Counts without making a list, so it's cheap for any range. */
+export function countDays({ from, to }: DateRange) {
+  const { days } = Temporal.PlainDate.from(from).until(to, { largestUnit: 'days' })
+  return Math.max(0, days + 1)
+}
+export function daysBetween(range: DateRange): DateString[] {
+  return Array.from({ length: countDays(range) }, (_, i) => addDays(range.from, i))
+}
+
+export function resolvePeriod(period: Period, today: DateString, first: DateString): DateRange {
+  if (typeof period === 'object') return period
+  const date = Temporal.PlainDate.from(today)
+  const back = (duration: Temporal.DurationLike) => date.subtract(duration).toString()
+  switch (period) {
+    case 'today':
+      return { from: today, to: today }
+    case 'yesterday':
+      return { from: back({ days: 1 }), to: back({ days: 1 }) }
+    case '7d':
+      return { from: back({ days: 6 }), to: today }
+    case '30d':
+      return { from: back({ days: 29 }), to: today }
+    case '90d':
+      return { from: back({ days: 89 }), to: today }
+    case 'month':
+      return { from: date.with({ day: 1 }).toString(), to: today }
+    case 'last_month': {
+      const start = date.with({ day: 1 }).subtract({ months: 1 })
+      return { from: start.toString(), to: start.with({ day: start.daysInMonth }).toString() }
+    }
+    case 'year':
+      return { from: date.with({ month: 1, day: 1 }).toString(), to: today }
+    case '12mo':
+      return { from: date.with({ day: 1 }).subtract({ months: 11 }).toString(), to: today }
+    case 'all':
+      return { from: first, to: today }
+  }
+}
+
+export function comparedRange(range: DateRange, compare: NonNullable<Compare>): DateRange {
+  if (compare === 'previous') {
+    const length = countDays(range)
+    return { from: addDays(range.from, -length), to: addDays(range.to, -length) }
+  }
+  const yearBack = (date: DateString) =>
+    Temporal.PlainDate.from(date).subtract({ years: 1 }).toString()
+  return { from: yearBack(range.from), to: yearBack(range.to) }
+}
+
+export function defaultInterval(range: DateRange): Interval {
+  const days = countDays(range)
+  return days <= 2 ? 'hour' : days <= 92 ? 'day' : 'month'
+}
+
+/** The first day of the week (Monday) or month a day is in. */
+export function startOf(interval: 'day' | 'week' | 'month', date: DateString): DateString {
+  const day = Temporal.PlainDate.from(date)
+  if (interval === 'week') return day.subtract({ days: day.dayOfWeek - 1 }).toString()
+  if (interval === 'month') return day.with({ day: 1 }).toString()
+  return date
+}

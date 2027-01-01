@@ -1,0 +1,73 @@
+# What the dashboard can use
+
+Everything a screen needs is a typed function in `src/functions/`. Call them from a route's `loader` or from a component. Their types are in `src/server/query.ts` and `src/server/settings.ts`. Import types only from there: the rest of `src/server/` runs on the server.
+
+```tsx
+import { getBreakdown, getOverview } from '@/functions/reports'
+import type { QueryInput } from '@/server/query'
+
+const query: QueryInput = {
+  period: '30d',
+  filters: [{ dimension: 'country', values: ['US'] }],
+}
+await getOverview({ data: { siteId, query, compare: 'previous' } })
+await getBreakdown({ data: { siteId, query, dimension: 'page', limit: 10 } })
+```
+
+## Numbers (`src/functions/reports.ts`)
+
+| Function | Gives |
+| --- | --- |
+| `getOverview` | The headline numbers, the chart's points, revenue per currency and notes. With `compare`, the same for the earlier period |
+| `getBreakdown` | One list: the values of a `dimension`, most visitors first. Has `search`, `limit` and `offset` |
+| `getProperties` | The properties an event was sent with, and their values |
+| `getVitals` | Page speed: LCP, INP, CLS, FCP and TTFB |
+| `getLive` | Who's there now, page views in the last 30 minutes, and the newest events. Ask again every 5 to 10 seconds |
+
+**Periods:** `today`, `yesterday`, `7d`, `30d`, `90d`, `month`, `last_month`, `year`, `12mo`, `all`, or `{ from, to }` with days such as `2026-12-31`. Days are those of the site's time zone.
+
+**Comparing:** `compare` is `previous`, `year` or `null`. When the period ends today, the earlier totals stop at the same time of day. The earlier chart shows its days in full.
+
+**Chart points:** `interval` is `hour`, `day`, `week` or `month`, and is picked for you when left out. Empty hours and days are included.
+
+**Dimensions:** `source`, `channel`, `referrer`, `medium`, `campaign`, `term`, `content`, `country`, `region`, `city`, `browser`, `os`, `device`, `entry`, `exit`, `page`, `event`, `missing_page`. Channels are AI, Search, Social, Email, Paid, Referral and Direct.
+
+**Filters:** on every dimension except `missing_page`, and on `property` with a `key`. The `operator` is `is`, `is_not`, `contains` or `contains_not`. More values mean any of them, and more filters must all hold. A filter keeps whole visits: with `page` is `/pricing`, other lists show everything those visitors did in that visit.
+
+Things to show well:
+
+- An empty `value` means unknown. For `source` and `referrer` it's a direct visit.
+- Countries are codes, such as `US`. Regions and cities are full, such as `Austin, Texas, US`.
+- `engagedSeconds` and `scrollPercent` are `null` when nothing was measured.
+- Lists of pages and events have no `sessions` or `bounceRate` (they're 0). Lists of visits have no `engagedSeconds`.
+- The script sends three events by itself: `outbound` and `download`, with a `url` property, and `404`. The number of `events` in totals leaves `404` out, and the list of events has it.
+- CLS has no unit. The other page speed numbers are in ms.
+
+## Sites (`src/functions/sites.ts`)
+
+| Function | Does |
+| --- | --- |
+| `getSites`, `getSite` | The sites and their settings. `getSites` adds who's there now and the last event, to show that tracking works |
+| `createSite`, `updateSite`, `deleteSite` | `updateSite` changes only what you give. Deleting is for good |
+| `addNote`, `deleteNote` | Notes on the chart. They come with `getOverview` |
+| `getShares`, `createShare`, `deleteShare` | Links to a public dashboard, with fixed filters, a password or an end date |
+
+Settings include the time zone, `recipients`, `weeklyReport`, `monthlyReport`, `spikeAlert`, `quietAlert` and `uptimeAlert`. See `SiteSettings`.
+
+To add a site, a screen should show this, with the site's id:
+
+```html
+<script defer src="https://YOUR-HOST/s.js" data-site="SITE_ID"></script>
+```
+
+**Export:** link to `/api/sites/SITE_ID/export?period=30d`. It downloads every event as CSV.
+
+## Shared dashboards
+
+A page at `/share/TOKEN` is open to everyone, so the functions above refuse to work there. Use:
+
+- `GET /api/share/TOKEN` gives `{ name, needsPassword }`
+- `POST /api/share/TOKEN/unlock` with `{ password }` sets a cookie
+- `POST /api/share/TOKEN/report` with `{ report: 'overview' | 'breakdown' | 'properties' | 'vitals' | 'live', … }` and the same input as the functions
+
+Notes and the newest events are left out. Links with filters have no live view. Visitors can add 5 filters with 10 values each, and with any filter the period can be a year at most. Reports of one site's links run one at a time, and a 429 means too many are waiting.
