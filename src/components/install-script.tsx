@@ -2,16 +2,15 @@ import { CheckmarkCircle02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
 import { Copy } from '@/components/copy'
 import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
 import { ago } from '@/lib/format'
+import { useOrigin } from '@/lib/origin'
 import { sitesQuery } from '@/lib/queries'
 
 /** The line of code for a site, and whether it works yet. */
 export function InstallScript({ siteId, domain }: { siteId: string; domain: string }) {
-  const [origin, setOrigin] = useState('')
-  useEffect(() => setOrigin(window.location.origin), [])
+  const origin = useOrigin()
   const { data: sites, dataUpdatedAt } = useQuery({
     ...sitesQuery,
     // Until the first visit, somebody is watching this to see it arrive.

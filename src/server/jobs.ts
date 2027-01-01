@@ -69,25 +69,29 @@ async function alerts(site: SiteInfo, state: JobState, now: number) {
 }
 
 async function uptime(site: SiteInfo, state: JobState, now: number) {
+  const { domain } = site
   const stub = exports.Site.getByName(site.id)
   if (!site.uptimeCheck) {
-    if (state.isChecked) await stub.pauseChecks()
-    state.isChecked = state.isDown = false
+    await stub.pauseChecks()
+    state.mailedDown = undefined
     return
   }
-  state.isChecked = true
-  // The domain is saved without www, and some sites only answer with it.
-  const problem = await check(site.domain)
-  const isProblem = problem !== null && (await check(`www.${site.domain}`)) !== null
-  const isDown = await stub.recordCheck(now, isProblem ? problem : null)
-  if (!site.uptimeAlert) {
-    state.isDown = false
-  } else if (isDown && !state.isDown) {
-    const lines = [`https://${site.domain} seems to be down. ${problem}`]
-    state.isDown = await sendEmail(site.recipients, `${site.name} is down`, lines)
-  } else if (!isDown && state.isDown) {
-    await sendEmail(site.recipients, `${site.name} is back`, [`https://${site.domain} works again.`])
-    state.isDown = false
+  let problem = await check(domain)
+  if (!problem) state.answered = domain
+  // The domain is saved without www, and some sites only answer with it. For the others, what
+  // is at www says nothing: it can be another site.
+  else if (state.answered !== domain && !(await check(`www.${domain}`))) problem = null
+
+  const isDown = await stub.recordCheck(now, domain, problem)
+  // Turned off, or about a domain the site doesn't have anymore.
+  if (!site.uptimeAlert || state.mailedDown !== domain) state.mailedDown = undefined
+  if (!site.uptimeAlert) return
+  if (isDown && !state.mailedDown) {
+    const lines = [`https://${domain} seems to be down. ${problem}`]
+    if (await sendEmail(site.recipients, `${site.name} is down`, lines)) state.mailedDown = domain
+  } else if (!problem && state.mailedDown) {
+    await sendEmail(site.recipients, `${site.name} is back`, [`https://${domain} works again.`])
+    state.mailedDown = undefined
   }
 }
 
@@ -100,8 +104,9 @@ async function check(host: string): Promise<string | null> {
     })
     await response.body?.cancel()
     return response.status >= 500 ? `It answered with an error: ${response.status}.` : null
-  } catch {
-    return 'It gave no answer within 10 seconds.'
+  } catch (error) {
+    const isSlow = error instanceof Error && error.name === 'TimeoutError'
+    return isSlow ? 'It gave no answer within 10 seconds.' : 'It could not be reached.'
   }
 }
 

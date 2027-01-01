@@ -15,7 +15,7 @@ import { Switch } from '@/components/ui/cubby-ui/switch/switch'
 import type { Interval, Overview } from '@/server/query'
 import { alignSites } from '@/lib/align'
 import { useScrub } from '@/lib/chart'
-import { count, minutesLong, pointLabel } from '@/lib/format'
+import { count, inWords, pointLabel } from '@/lib/format'
 import { DEFAULT_PERIOD, beforeWords, periodLabel } from '@/lib/period'
 import { glanceQuery } from '@/lib/queries'
 import { PeriodSearch } from '@/lib/search'
@@ -43,7 +43,7 @@ const sum = (values: number[]) => values.reduce((total, value) => total + value,
 function Home() {
   const { period } = Route.useLoaderDeps()
   const navigate = useNavigate({ from: '/' })
-  const { data, error, refetch, isPlaceholderData, dataUpdatedAt } = useQuery(glanceQuery(period))
+  const { data, error, refetch, isPlaceholderData } = useQuery(glanceQuery(period))
   const [isShared, setShared] = useState(false)
   const { times, sites, silent } = useMemo(() => {
     const answered = (data ?? []).filter((site) => site.overview !== null)
@@ -128,7 +128,6 @@ function Home() {
                   <Row
                     key={site.id}
                     site={site}
-                    answeredAt={dataUpdatedAt}
                     index={index}
                     max={isShared ? highest : Math.max(1, ...site.overview.series.map((p) => p.visitors))}
                   />
@@ -203,13 +202,11 @@ function Dates({ times, interval, isOpen, className }: { times: string[]; interv
 
 type RowProps = {
   site: ReturnType<typeof alignSites>['sites'][number]
-  /** When these numbers came, in ms. */
-  answeredAt: number
   index: number | null
   max: number
 }
 
-function Row({ site, answeredAt, index, max }: RowProps) {
+function Row({ site, index, max }: RowProps) {
   const { status, overview } = site
   const now = visitorsOf(overview, index)
   const before = overview.previous && visitorsOf(overview.previous, index)
@@ -243,15 +240,15 @@ function Row({ site, answeredAt, index, max }: RowProps) {
             >
               {site.name}
             </span>
-            {status.downSince ? (
-              <span className="text-live-text flex items-center gap-1.5 text-xs font-medium">
-                <span className="live-dot" />
-                Down for {minutesLong(Math.max(1, Math.round((answeredAt - status.downSince) / 60_000)))}
-              </span>
-            ) : note ? (
+            {note ? (
               <span className="flex items-center gap-1 text-xs font-medium transition-[opacity,translate] duration-200 ease-out-expo starting:opacity-0 motion-safe:starting:translate-y-1">
                 <HugeiconsIcon icon={Flag02Icon} className="size-3.5 shrink-0" strokeWidth={2.2} />
                 <span className="truncate">{note}</span>
+              </span>
+            ) : status.downMinutes ? (
+              <span className="text-live-text flex items-center gap-1.5 text-xs font-medium whitespace-nowrap">
+                <span className="live-dot" />
+                Down for {inWords(status.downMinutes, true)}
               </span>
             ) : status.live > 0 ? (
               <span className="text-live-text flex items-center gap-1.5 text-xs font-medium">

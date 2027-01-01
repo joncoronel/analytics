@@ -1,7 +1,6 @@
+import { CHECK_MINUTES, type Uptime } from './query'
 import { DAY, MINUTE, addDays, localDate, localTime, type DateString } from './time'
 
-/** How often the jobs run (cloudflare.config.ts), so how long one failed check stands for. */
-export const CHECK_MINUTES = 5
 const SHOWN_DAYS = 90
 /** Two failures this close together are one outage. One alone is a hiccup. */
 const SAME_TROUBLE = 3 * CHECK_MINUTES * MINUTE
@@ -22,28 +21,6 @@ export const UPTIME_SCHEMA = `
     reason TEXT NOT NULL
   );`
 
-export type Outage = {
-  /** As the site's own clock shows it, such as "2026-12-18T14:05-08:00". */
-  from: string
-  to: string | null
-  minutes: number
-  reason: string
-}
-export type UptimeDay = { date: DateString; checks: number; downMinutes: number }
-export type Uptime = {
-  /** `waiting` until the site answers for the first time. `unknown` when it isn't checked anymore. */
-  state: 'up' | 'down' | 'waiting' | 'unknown'
-  lastCheck: number | null
-  /** The last 90 days, today last. Days without checks have 0. */
-  days: UptimeDay[]
-  /** Share of the checks that were answered, 0 to 1. Null without checks. */
-  shares: { days: number; share: number | null }[]
-  /** The site's, which the days and outages are in. */
-  timeZone: string
-  /** The newest first. */
-  outages: Outage[]
-}
-
 type OutageRow = { start: number; end: number | null; reason: string }
 type DayRow = { day: DateString; checks: number; down: number; last: number }
 
@@ -61,7 +38,9 @@ export class UptimeLog {
   record(now: number, problem: string | null): boolean {
     const { sql, kv } = this.#storage
     return this.#storage.transactionSync(() => {
-      const outage = this.#current()
+      // Nobody looked for a while, so an outage from before that can't be said to have gone on.
+      if (this.#isStale(now)) this.pause()
+      const outage = this.#open()
       if (!problem) {
         if (outage) sql.exec('UPDATE outages SET end = ? WHERE start = ?', now, outage.start)
         kv.delete('failed')
@@ -89,16 +68,24 @@ export class UptimeLog {
     })
   }
 
-  /** Nobody checks from here on, so an outage can't be said to go on. */
+  /** Nobody checks from here on. An outage ends with the last check that saw it. */
   pause() {
     const last = this.#last()
     if (last) this.#storage.sql.exec('UPDATE outages SET end = ? WHERE end IS NULL', last)
     this.#storage.kv.delete('failed')
   }
 
-  /** When the outage that is going on began, in ms. */
-  downSince(): number | null {
-    return this.#current()?.start ?? null
+  /** For another domain, which starts from nothing. */
+  forget() {
+    this.#storage.sql.exec('DELETE FROM uptime')
+    this.#storage.sql.exec('DELETE FROM outages')
+    this.#storage.kv.delete('failed')
+  }
+
+  /** How long it has been down. Null while it's up, or nobody knows. */
+  downMinutes(now: number): number | null {
+    const outage = this.#isStale(now) ? undefined : this.#open()
+    return outage ? minutesBetween(outage.start, now) : null
   }
 
   report(now: number): Uptime {
@@ -108,15 +95,15 @@ export class UptimeLog {
     const rows = new Map(
       sql.exec<DayRow>('SELECT * FROM uptime WHERE day >= ?', from).toArray().map((row) => [row.day, row]),
     )
-    const days = Array.from({ length: SHOWN_DAYS }, (_, i) => {
+    const counts = Array.from({ length: SHOWN_DAYS }, (_, i) => {
       const date = addDays(from, i)
       const { checks = 0, down = 0 } = rows.get(date) ?? {}
-      return { date, checks, downMinutes: down * CHECK_MINUTES }
+      return { date, checks, down }
     })
     const share = (count: number) => {
-      const part = days.slice(-count)
+      const part = counts.slice(-count)
       const checks = part.reduce((sum, day) => sum + day.checks, 0)
-      const down = part.reduce((sum, day) => sum + day.downMinutes, 0) / CHECK_MINUTES
+      const down = part.reduce((sum, day) => sum + day.down, 0)
       return { days: count, share: checks ? 1 - down / checks : null }
     }
     const clock = (time: number) =>
@@ -128,28 +115,43 @@ export class UptimeLog {
       )
       .toArray()
     const lastCheck = this.#last()
+    const isStale = this.#isStale(now)
     return {
+      now,
       state: !lastCheck
         ? 'waiting'
-        : lastCheck < now - STALE
+        : isStale
           ? 'unknown'
           : outages.some(({ end }) => end === null)
             ? 'down'
             : 'up',
       lastCheck,
-      days,
+      days: counts.map(({ date, checks, down }) => ({
+        date,
+        downShare: checks ? down / checks : null,
+        downMinutes: down * CHECK_MINUTES,
+      })),
       shares: [7, 30, SHOWN_DAYS].map(share),
       timeZone: this.#timeZone,
-      outages: outages.map(({ start, end, reason }) => ({
-        from: clock(start),
-        to: end === null ? null : clock(end),
-        minutes: Math.max(1, Math.round(((end ?? now) - start) / MINUTE)),
-        reason,
-      })),
+      outages: outages.map(({ start, end, reason }) => {
+        const until = end ?? (isStale ? lastCheck : null)
+        return {
+          from: clock(start),
+          to: until === null ? null : clock(until),
+          minutes: minutesBetween(start, until ?? now),
+          reason,
+        }
+      }),
     }
   }
 
-  #current() {
+  #isStale(now: number) {
+    const last = this.#last()
+    return last !== null && last < now - STALE
+  }
+
+  /** The outage that hasn't ended. */
+  #open() {
     return this.#storage.sql
       .exec<OutageRow>('SELECT * FROM outages WHERE end IS NULL LIMIT 1')
       .toArray()
@@ -157,10 +159,12 @@ export class UptimeLog {
   }
 
   #last() {
+    // Not simply the newest day: after a move to an earlier time zone, today is the day before it.
     return this.#storage.sql
-      .exec<{ last: number }>('SELECT last FROM uptime ORDER BY day DESC LIMIT 1')
-      .toArray()
-      .at(0)?.last ?? null
+      .exec<{ last: number | null }>(
+        'SELECT MAX(last) AS last FROM (SELECT last FROM uptime ORDER BY day DESC LIMIT 3)',
+      )
+      .one().last
   }
 
   #count(time: number, checks: number, down: number) {
@@ -174,3 +178,5 @@ export class UptimeLog {
     )
   }
 }
+
+const minutesBetween = (start: number, end: number) => Math.max(1, Math.round((end - start) / MINUTE))

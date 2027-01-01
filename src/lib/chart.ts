@@ -82,6 +82,13 @@ export function useTween(target: number[]) {
 const SAME_TAP = 22
 const STEADY = 8
 
+type ScrubOptions = {
+  last?: number | null
+  keepsTap?: boolean
+  /** Points are bars side by side, and not places on a line from edge to edge. */
+  isBars?: boolean
+}
+
 /**
  * Which point the pointer is at. `plot` goes on the element the lines are drawn in. Points
  * after `last` are still to come, and can't be picked.
@@ -89,7 +96,7 @@ const STEADY = 8
  * A finger sliding sideways reads like a mouse does, and lets go when it lifts. With
  * `keepsTap`, a tap picks a point that stays until the next tap somewhere else.
  */
-export function useScrub(length: number, { last, keepsTap = false }: { last?: number | null; keepsTap?: boolean } = {}) {
+export function useScrub(length: number, { last, keepsTap = false, isBars = false }: ScrubOptions = {}) {
   const [picked, setIndex] = useState<number | null>(null)
   const index = picked !== null && picked < length ? picked : null
   const plot = useRef<HTMLDivElement>(null)
@@ -102,8 +109,8 @@ export function useScrub(length: number, { last, keepsTap = false }: { last?: nu
   const at = (event: PointerEvent) => {
     const box = plot.current?.getBoundingClientRect()
     if (!box || box.width === 0 || length < 2) return null
-    const step = box.width / (length - 1)
-    const exact = (event.clientX - box.left) / step
+    const step = box.width / (isBars ? length : length - 1)
+    const exact = (event.clientX - box.left) / step - (isBars ? 0.5 : 0)
     // A little room at the ends, and nothing when pointing at the names or numbers.
     const next = exact < -0.5 || exact > length - 0.5 ? null : Math.min(end, Math.max(0, Math.round(exact)))
     return { next, off: index === null ? Infinity : Math.abs(exact - index) * step }

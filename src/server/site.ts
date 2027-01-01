@@ -110,8 +110,8 @@ export type SiteStatus = {
   live: number
   /** When the last event came in, in ms. Null before the first. */
   lastEvent: number | null
-  /** When it went down, in ms. Null while it's up, or isn't checked. */
-  downSince: number | null
+  /** How long it has been down. Null while it's up, or isn't checked. */
+  downMinutes: number | null
   databaseBytes: number
 }
 
@@ -199,8 +199,10 @@ export class Site extends DurableObject {
       // Days now start at another moment, so they are added up again.
       this.#forgetSummaries()
     }
+    const isMoved = this.#config && this.#config.domain !== config.domain
     this.ctx.storage.kv.put('config', config)
     this.#config = config
+    if (isMoved) this.#uptime().forget()
   }
 
   async erase() {
@@ -454,7 +456,7 @@ export class Site extends DurableObject {
     return {
       live: this.#liveVisitors(Date.now()),
       lastEvent: last && Math.floor(last / 1000),
-      downSince: this.#uptime().downSince(),
+      downMinutes: this.#uptime().downMinutes(Date.now()),
       databaseBytes: sql.databaseSize,
     }
   }
@@ -478,9 +480,9 @@ export class Site extends DurableObject {
 
   // Uptime
 
-  /** Says whether the site is down now. */
-  recordCheck(now: number, problem: string | null): boolean {
-    return this.#uptime().record(now, problem)
+  /** Says whether the site is down now. `domain` may have changed while it was being checked. */
+  recordCheck(now: number, domain: string, problem: string | null): boolean {
+    return domain === this.#configured().domain && this.#uptime().record(now, problem)
   }
 
   pauseChecks() {

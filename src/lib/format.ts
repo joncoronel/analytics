@@ -66,9 +66,10 @@ export function pointLabel(time: string, interval: 'hour' | 'day' | 'week' | 'mo
 /** "2:05 PM" */
 export const hour12 = formatter({ hour: 'numeric', minute: '2-digit' })
 
-/** "14 minutes", "2 hours 5 minutes", "3 days 4 hours". */
-export function minutesLong(minutes: number) {
-  const part = (amount: number, unit: string) => amount > 0 && `${amount} ${unit}${amount === 1 ? '' : 's'}`
+/** "14 minutes", "2 hours 5 minutes", "3 days 4 hours". Short: "2h 5m". */
+export function inWords(minutes: number, isShort = false) {
+  const part = (amount: number, unit: string) =>
+    amount > 0 && (isShort ? `${amount}${unit[0]}` : `${amount} ${unit}${amount === 1 ? '' : 's'}`)
   const [days, hours, rest] = [Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24, minutes % 60]
   return [part(days, 'day'), part(hours, 'hour'), !days && part(rest, 'minute')].filter(Boolean).join(' ')
 }

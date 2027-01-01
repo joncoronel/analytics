@@ -156,3 +156,36 @@ export type Live = {
   minutes: number[]
   recent: { id: number; time: number; name: string; path: string; country: string | null; device: string }[]
 }
+
+/** How often a site is asked for its home page, so how long one failed check stands for. */
+export const CHECK_MINUTES = 5
+export type Outage = {
+  /** As the site's own clock shows it, such as "2026-12-18T14:05-08:00". */
+  from: string
+  /** Null while it lasts. */
+  to: string | null
+  minutes: number
+  reason: string
+}
+export type UptimeDay = {
+  date: string
+  /** Share of the day's checks that failed, 0 to 1. Null without checks. */
+  downShare: number | null
+  downMinutes: number
+}
+/** Whether a site answered. */
+export type Uptime = {
+  /** When this was looked up, in ms, by the same clock as `lastCheck`. */
+  now: number
+  /** `waiting` until the site answers for the first time. `unknown` when it isn't checked anymore. */
+  state: 'up' | 'down' | 'waiting' | 'unknown'
+  lastCheck: number | null
+  /** The last 90 days, today last. */
+  days: UptimeDay[]
+  /** Share of the checks that were answered, 0 to 1. Null without checks. */
+  shares: { days: number; share: number | null }[]
+  /** The site's, which the days and outages are in. */
+  timeZone: string
+  /** The newest first. */
+  outages: Outage[]
+}

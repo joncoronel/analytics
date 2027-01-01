@@ -1,6 +1,6 @@
 import { exports } from 'cloudflare:workers'
 import { json } from './api'
-import type { Uptime } from './uptime'
+import type { Uptime } from './query'
 
 export type PublicStatus = { name: string; domain: string; uptime: Uptime }
 

@@ -168,7 +168,8 @@ Neutral greys with one blue and one coral. The greys come from the Cubby UI them
 
 ### Status
 
-- **Good** (`--success-foreground`), **Could be faster** (`--warning-foreground`) and **Slow** (`--danger-foreground`): page speed ratings only, each with its own icon and words. All are above 5:1 on a slab.
+- **Good** (`--success-foreground`), **Could be faster** (`--warning-foreground`) and **Slow** (`--danger-foreground`): page speed ratings, each with its own icon and words. All are above 5:1 on a slab. Good is also the tick next to "Up and running".
+- **Down** (`--down`): the part of an uptime bar when a site didn't answer, and its key. Never text.
 - **Destructive** (`--destructive`): form errors, and deleting a site.
 
 ### Dark theme
@@ -180,6 +181,7 @@ The same roles, near black. Slabs are a step lighter than the ground.
 - Solid ink turns pale, `oklch(0.9 0.004 270)`, with a dark label, `oklch(0.13 0.004 270)`. That goes for everything selected or on, panel tabs and switches too.
 - Control `oklch(0.35 0.004 270)`, well `oklch(0.24 0.004 270)`, which is darker than the slab it sits in.
 - Data `oklch(0.69 0.145 235)`, with bars at 22%. Live `#e8683f`, its words `oklch(0.755 0.145 42)`.
+- Down `#e5534b`.
 - Ratings: good `oklch(0.78 0.13 150)`, could be faster `oklch(0.8 0.12 85)`, slow `oklch(0.75 0.15 25)`.
 
 `THEME_SCRIPT` (`src/components/theme-toggle.tsx`) sets `.dark` before the page is painted, so it never flashes.
@@ -349,7 +351,7 @@ The script sits in a well with a copy button. Under it, the coral dot and "Waiti
 
 ### Uptime
 
-A bar for each of 90 days, blue for answered and grey for not checked. Red (`--down`) fills it from the top by how much of the day the site was down, and at least a quarter, so a short outage is seen too. Pointing at a day names it in the line under the bars. What is down right now is coral with words, "Down for 24 minutes", as everything that is happening now. The public status page is the same report in a narrow column, with the project's own icon and name and nothing of this app.
+A bar for each of 90 days, blue for answered and grey for not checked. Red (`--down`) fills it from the top by how much of the day the site was down, and at least a quarter, so a short outage is seen too. Pointing at a day names it in the line under the bars. What is down right now is coral with words, "Down for 24 minutes", as everything that is happening now. When updates stop coming, the report says "Not up to date" and from when it is, and no longer that the site is up. The public status page is the same report in a narrow column, with the project's own icon and name and nothing of this app.
 
 ### Empty and failed
 

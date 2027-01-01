@@ -10,9 +10,9 @@ import {
   type Live,
   type Overview,
   type PropertyBreakdown,
+  type Uptime,
   type Vitals,
 } from '../server/query'
-import type { Uptime } from '../server/uptime'
 import { adminOnly } from './admin-only'
 
 const siteId = z.object({ siteId: z.string() })

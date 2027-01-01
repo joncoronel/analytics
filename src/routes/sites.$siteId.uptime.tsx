@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ErrorPart } from '@/components/page-states'
-import { UptimeReport } from '@/components/uptime-report'
+import { UptimeReport, stuckSince } from '@/components/uptime-report'
 import { siteQuery, uptimeQuery } from '@/lib/queries'
 
 export const Route = createFileRoute('/sites/$siteId/uptime')({
@@ -12,10 +12,10 @@ export const Route = createFileRoute('/sites/$siteId/uptime')({
 
 function UptimePage() {
   const { siteId } = Route.useParams()
-  const { data: uptime, dataUpdatedAt } = useSuspenseQuery(uptimeQuery(siteId))
+  const query = useSuspenseQuery(uptimeQuery(siteId))
   const { data: site } = useSuspenseQuery(siteQuery(siteId))
   return (
-    <UptimeReport uptime={uptime} now={dataUpdatedAt}>
+    <UptimeReport uptime={query.data} stuckSince={stuckSince(query)}>
       <p className="border-border text-muted-foreground mt-5 border-t pt-4">
         {site?.statusPage ? (
           <>

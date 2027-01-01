@@ -2,24 +2,41 @@ import { CheckmarkCircle02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import type { ReactNode } from 'react'
 import { useScrub } from '@/lib/chart'
-import { ago, dayLong, hour12, minutesLong, uptimeShare } from '@/lib/format'
+import { ago, dayLong, hour12, inWords, uptimeShare } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { CHECK_MINUTES, type Outage, type Uptime, type UptimeDay } from '@/server/uptime'
+import { CHECK_MINUTES, type Outage, type Uptime, type UptimeDay } from '@/server/query'
 import { Slab, SlabHeader } from './slab'
 
-const PERIODS: Record<number, string> = { 7: '7 days', 30: '30 days', 90: '90 days' }
+type UptimeReportProps = {
+  uptime: Uptime
+  /** When it came, in ms, if newer ones don't come anymore. */
+  stuckSince: number | null
+  children?: ReactNode
+}
+
+/** From a query that asks again every minute: a failed one keeps the old answer, which may not be true by now. */
+export const stuckSince = (query: { isRefetchError: boolean; fetchStatus: string; dataUpdatedAt: number }) =>
+  query.isRefetchError || query.fetchStatus === 'paused' ? query.dataUpdatedAt : null
+
+const clock = (time: number) => new Date(time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 
 /** Whether a site answers, now and over the last 90 days. On your dashboard and on its status page. */
-export function UptimeReport({ uptime, now, children }: { uptime: Uptime; now: number; children?: ReactNode }) {
-  const { state, lastCheck, outages, shares, days, timeZone } = uptime
+export function UptimeReport({ uptime, stuckSince, children }: UptimeReportProps) {
+  const { now, state, lastCheck, outages, shares, days, timeZone } = uptime
   return (
     <div className="grid gap-4">
       <Slab className="p-5 sm:p-6" aria-label="Uptime">
         <div className="flex flex-wrap items-start justify-between gap-x-10 gap-y-5">
           <div>
-            <State state={state} outage={outages.find(({ to }) => to === null)} />
-            <p className="text-muted-foreground mt-1">
-              {state === 'waiting'
+            {stuckSince === null ? (
+              <State state={state} outage={outages.find(({ to }) => to === null)} />
+            ) : (
+              <h2 className="text-figure font-semibold">Not up to date</h2>
+            )}
+            <p className="text-muted-foreground mt-1" aria-live="polite">
+              {stuckSince !== null
+                ? `Updates don't come through. What you see is from ${clock(stuckSince)}.`
+                : state === 'waiting'
                 ? 'Checking starts to count with the first answer.'
                 : state === 'unknown'
                   ? `The last check was ${ago(lastCheck!, now)}.`
@@ -29,7 +46,7 @@ export function UptimeReport({ uptime, now, children }: { uptime: Uptime; now: n
           <dl className="flex gap-8">
             {shares.map(({ days, share }) => (
               <div key={days}>
-                <dt className="text-muted-foreground text-xs">{PERIODS[days]}</dt>
+                <dt className="text-muted-foreground text-xs">{days} days</dt>
                 <dd className={cn('text-title font-semibold tabular-nums', share === null && 'text-muted-foreground')}>
                   {share === null ? <><span aria-hidden>–</span><span className="sr-only">Not measured</span></> : uptimeShare(share)}
                 </dd>
@@ -62,7 +79,7 @@ function State({ state, outage }: { state: Uptime['state']; outage: Outage | und
     return (
       <h2 className={look}>
         <span className="live-dot" />
-        <span className="text-live-text">Down{outage && ` for ${minutesLong(outage.minutes)}`}</span>
+        <span className="text-live-text">Down{outage && ` for ${inWords(outage.minutes)}`}</span>
       </h2>
     )
   }
@@ -79,45 +96,59 @@ function State({ state, outage }: { state: Uptime['state']; outage: Outage | und
 
 /** A bar for each day. The red part grows with how long it was down, and is never too small to see. */
 function Days({ days, outages }: { days: UptimeDay[]; outages: number }) {
-  const { index, plot, bind } = useScrub(days.length, { keepsTap: true })
+  const { index, setIndex, plot, bind } = useScrub(days.length, { keepsTap: true, isBars: true })
   const day = index === null ? null : days[index]!
+  const last = days.length - 1
   return (
     <div className="mt-6">
       <div ref={plot} className="flex h-14 touch-pan-y gap-px sm:gap-0.5" role="img" aria-label={`The last 90 days, with ${outages === 1 ? '1 outage' : `${outages} outages`}`} {...bind}>
-        {days.map(({ date, checks, downMinutes }, i) => {
-          const share = checks ? (downMinutes / CHECK_MINUTES / checks) * 100 : 0
-          return (
+        {days.map(({ date, downShare }, i) => (
             <span
               key={date}
               className={cn(
                 'flex flex-1 flex-col overflow-hidden rounded-[2px] transition-opacity duration-150 sm:rounded-sm',
-                checks ? 'bg-data' : 'bg-foreground/10',
-                index !== null && index !== i && 'opacity-45',
+                downShare === null ? 'bg-foreground/10' : 'bg-data',
+                // The one that's pointed at shows at once, as its words do.
+                index === i ? 'duration-0' : index !== null && 'opacity-45',
               )}
             >
-              {share > 0 && <span className="bg-down border-card border-b-2" style={{ height: `${Math.max(25, share)}%` }} />}
+              {!!downShare && <span className="bg-down border-card border-b-2" style={{ height: `${Math.max(25, downShare * 100)}%` }} />}
             </span>
-          )
-        })}
+        ))}
       </div>
-      <div className="text-muted-foreground mt-2 flex min-h-5 justify-between gap-4 text-xs">
-        {day ? (
-          <p>
-            <span className="text-foreground font-medium">{dayLong(day.date)}</span>{' '}
-            {day.checks === 0 ? 'wasn\'t checked' : day.downMinutes ? `down for ${minutesLong(day.downMinutes)}` : 'always up'}
-          </p>
-        ) : (
-          <p>90 days ago</p>
-        )}
-        <p className="flex items-center gap-3">
+      <input
+        type="range"
+        className="sr-only"
+        aria-label="Uptime on one day"
+        min={0}
+        max={last}
+        value={index ?? last}
+        aria-valuetext={`${dayLong((day ?? days[last]!).date)} ${onThatDay(day ?? days[last]!)}`}
+        onChange={(event) => setIndex(Number(event.target.value))}
+        onFocus={() => setIndex(last)}
+        onBlur={() => setIndex(null)}
+      />
+      {/* On a phone the key has a line of its own, so a long day doesn't push what's below. */}
+      <div className="text-muted-foreground mt-2 text-xs sm:flex sm:justify-between sm:gap-4">
+        <p className="flex h-5 justify-between gap-4 whitespace-nowrap">
+          {day ? (
+            <span className="truncate"><span className="text-foreground font-medium">{dayLong(day.date)}</span> {onThatDay(day)}</span>
+          ) : (
+            <><span>90 days ago</span><span className="sm:hidden">Today</span></>
+          )}
+        </p>
+        <p className="flex h-5 items-center gap-3">
           <Key className="bg-data">Up</Key>
           <Key className="bg-down">Down</Key>
-          <span className={cn(day && 'invisible')}>Today</span>
+          <span className={cn('max-sm:hidden', day && 'invisible')}>Today</span>
         </p>
       </div>
     </div>
   )
 }
+
+const onThatDay = ({ downShare, downMinutes }: UptimeDay) =>
+  downShare === null ? "wasn't checked" : downMinutes ? `down for ${inWords(downMinutes)}` : 'always up'
 
 function Key({ className, children }: { className: string; children: ReactNode }) {
   return (
@@ -138,7 +169,7 @@ function OutageRow({ outage: { from, to, minutes, reason } }: { outage: Outage }
           {hour12(from)} {to ? `to ${isSameDay ? '' : `${dayLong(to)}, `}${hour12(to)}` : 'until now'}
         </span>
       </p>
-      <p className="font-medium tabular-nums">{minutesLong(minutes)}</p>
+      <p className="font-medium tabular-nums">{inWords(minutes)}</p>
       <p className="text-muted-foreground w-full text-xs">{reason}</p>
     </li>
   )

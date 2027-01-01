@@ -19,6 +19,7 @@ import { createShare, deleteShare, deleteSite, updateSite } from '@/functions/si
 import { filterWords } from '@/lib/dimensions'
 import { dayFull } from '@/lib/format'
 import { message } from '@/lib/message'
+import { useOrigin } from '@/lib/origin'
 import { POPUP } from '@/lib/popup'
 import { sharesQuery, siteQuery } from '@/lib/queries'
 import { MAX_SHARE_FILTERS } from '@/server/query'
@@ -121,23 +122,20 @@ function General({ site }: { site: SiteInfo }) {
 
 function Uptime({ site }: { site: SiteInfo }) {
   const save = useSave(site.id)
-  const [origin, setOrigin] = useState('')
-  useEffect(() => setOrigin(window.location.origin), [])
+  const origin = useOrigin()
   const path = `/status/${site.domain}`
   return (
     <Part id="uptime" title="Uptime" about="Whether your site answers when somebody opens it.">
       <div className="-mt-2 max-w-md">
         <Toggle label="Check the site" about="Asks for the home page every 5 minutes" isOn={site.uptimeCheck} isOff={false} onChange={(uptimeCheck) => save.mutate({ uptimeCheck })} />
         <Toggle label="Public status page" about="Shows everyone if it's up, and past outages" isOn={site.statusPage} isOff={!site.uptimeCheck && !site.statusPage} onChange={(statusPage) => save.mutate({ statusPage })} />
-        {site.statusPage && (
+        {site.statusPage && (<>
           <p className="bg-muted mt-2 flex items-center gap-2 rounded-2xl py-1.5 pr-2 pl-4">
             <a href={path} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate font-medium underline">{origin.replace(/^https?:\/\//, '')}{path}</a>
             <Copy content={`${origin}${path}`} aria-label="Copy the address of the status page" />
           </p>
-        )}
-        {site.statusPage && (
           <p className="text-muted-foreground mt-2 text-xs">It can also be at status.{site.domain}, once you connect that to this app. The README says how.</p>
-        )}
+        </>)}
       </div>
     </Part>
   )
@@ -237,8 +235,7 @@ function Shares({ site }: { site: SiteInfo }) {
   const [password, setPassword] = useState('')
   const [days, setDays] = useState('0')
   const [withFilters, setWithFilters] = useState(true)
-  const [origin, setOrigin] = useState('')
-  useEffect(() => setOrigin(window.location.origin), [])
+  const origin = useOrigin()
   const create = useMutation({
     mutationFn: () =>
       createShare({

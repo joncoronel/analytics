@@ -39,8 +39,8 @@ describe('checks', () => {
       { from: '2026-12-15T07:10-05:00', to: '2026-12-15T07:25-05:00', minutes: 15, reason: 'It answered with an error: 503.' },
     ])
     expect(days).toHaveLength(90)
-    expect(days.at(-1)).toEqual({ date: '2026-12-15', checks: 6, downMinutes: 15 })
-    expect(days.at(-2)).toEqual({ date: '2026-12-14', checks: 0, downMinutes: 0 })
+    expect(days.at(-1)).toEqual({ date: '2026-12-15', downShare: 0.5, downMinutes: 15 })
+    expect(days.at(-2)).toEqual({ date: '2026-12-14', downShare: null, downMinutes: 0 })
     expect(shares).toEqual([7, 30, 90].map((days) => ({ days, share: 0.5 })))
   })
 
@@ -63,7 +63,7 @@ describe('checks', () => {
     const site = await createSite()
     await checks('.xx')
     expect(await siteOf(site).uptime()).toMatchObject({ state: 'down', outages: [{ to: null, minutes: 5 }] })
-    expect((await siteOf(site).status()).downSince).toBe(NOON + 5 * MINUTE)
+    expect((await siteOf(site).status()).downMinutes).toBe(5)
 
     await registry().update(site.id, { uptimeCheck: false })
     await checks('xx', NOON + 15 * MINUTE)
@@ -72,7 +72,7 @@ describe('checks', () => {
       state: 'unknown',
       outages: [{ from: '2026-12-15T12:05+00:00', to: '2026-12-15T12:10+00:00' }],
     })
-    expect((await siteOf(site).status()).downSince).toBeNull()
+    expect((await siteOf(site).status()).downMinutes).toBeNull()
   })
 
   it('put an outage over midnight in both days', async () => {
@@ -80,9 +80,64 @@ describe('checks', () => {
     await checks('.xxx.', Date.UTC(2026, 11, 15, 23, 50))
     const { days } = await siteOf(site).uptime()
     expect(days.slice(-2)).toEqual([
-      { date: '2026-12-15', checks: 2, downMinutes: 5 },
-      { date: '2026-12-16', checks: 3, downMinutes: 10 },
+      { date: '2026-12-15', downShare: 1 / 2, downMinutes: 5 },
+      { date: '2026-12-16', downShare: 2 / 3, downMinutes: 10 },
     ])
+  })
+
+  it('start over for another domain, without mail about the old one', async () => {
+    const site = await createSite({ uptimeAlert: true, recipients: ['me@example.com'] })
+    await checks('.xx')
+    expect(mails.map(({ subject }) => subject)).toEqual(['Shop is down'])
+    await registry().update(site.id, { domain: 'not-online-yet.test' })
+    await checks('xxx', NOON + 15 * MINUTE)
+    expect(await siteOf(site).uptime()).toMatchObject({ state: 'waiting', outages: [] })
+    await checks('.', NOON + 30 * MINUTE)
+    expect(await siteOf(site).uptime()).toMatchObject({ state: 'up', outages: [] })
+    expect(mails).toHaveLength(1)
+  })
+
+  it('go on after a move to an earlier time zone', async () => {
+    const site = await createSite()
+    await checks('.', Date.UTC(2026, 11, 16, 1))
+    await registry().update(site.id, { timeZone: 'America/Los_Angeles' })
+    const later = Date.UTC(2026, 11, 16, 3)
+    await checks('.', later)
+    expect(await siteOf(site).uptime()).toMatchObject({ state: 'up', lastCheck: later })
+  })
+
+  it('end an outage where the checks stopped', async () => {
+    const site = await createSite()
+    await checks('.xx')
+    const seen = [{ from: '2026-12-15T12:05+00:00', to: '2026-12-15T12:10+00:00', minutes: 5 }]
+    setTime(NOON + 3 * HOUR)
+    expect(await siteOf(site).uptime()).toMatchObject({ state: 'unknown', outages: seen })
+    expect((await siteOf(site).status()).downMinutes).toBeNull()
+    await checks('.', NOON + 3 * HOUR)
+    expect(await siteOf(site).uptime()).toMatchObject({ state: 'up', outages: seen })
+  })
+
+  it('only look at www for a site that never answered without it', async () => {
+    const site = await createSite()
+    await checks('.')
+    stubFetch((url) => new Response('', { status: url.includes('//www.') ? 200 : 503 }))
+    for (const minutes of [5, 10]) {
+      setTime(NOON + minutes * MINUTE)
+      await runJobs(NOON + minutes * MINUTE)
+    }
+    expect((await siteOf(site).uptime()).state).toBe('down')
+  })
+
+  it.each([
+    [new DOMException('Too slow', 'TimeoutError'), 'It gave no answer within 10 seconds.'],
+    [new TypeError('Connection refused'), 'It could not be reached.'],
+  ])('say what went wrong: %s', async (error, reason) => {
+    const site = await createSite()
+    await checks('.')
+    stubFetch(() => Promise.reject(error))
+    for (const minutes of [5, 10]) await runJobs(NOON + minutes * MINUTE)
+    setTime(NOON + 10 * MINUTE)
+    expect((await siteOf(site).uptime()).outages).toMatchObject([{ reason }])
   })
 
   it('forget what is older than 90 days', async () => {
