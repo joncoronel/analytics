@@ -355,7 +355,7 @@ export class Site extends DurableObject {
     const range = this.range(query.period)
     const interval = wanted ?? defaultInterval(range)
     const reports = this.#reports()
-    const previous = this.#before(range, compare)
+    const previous = this.#before(range, compare, interval)
     const currencies = await reports.total(range, 'currency', query.filters)
     const numbers = await this.#numbers(reports, range, interval, query.filters)
     return {
@@ -568,8 +568,8 @@ export class Site extends DurableObject {
   }
 
   /** Null when it starts before the first visit: a part of a period compares with nothing. */
-  #before(range: DateRange, compare: Compare) {
-    const before = compare && comparedRange(range, compare)
+  #before(range: DateRange, compare: Compare, interval?: Interval) {
+    const before = compare && comparedRange(range, compare, interval)
     return before && before.from >= this.#firstDay() ? before : null
   }
 

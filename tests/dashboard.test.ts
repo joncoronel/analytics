@@ -149,6 +149,19 @@ describe('all sites', () => {
     expect(times).toEqual(['2026-12-01', '2026-12-02', '2026-12-03'])
   })
 
+  it('are compared with the same earlier dates', async () => {
+    const here = await createSite({ name: 'Here' })
+    const there = await createSite({ name: 'There', timeZone: 'America/New_York' })
+    setTime(Date.UTC(2025, 5, 1, 12))
+    await track(here)
+    await track(there)
+    setTime(Date.UTC(2026, 3, 3, 2)) // Day 93 of the year, and still day 92 in New York.
+    const { sites } = await answered('year', [here, there])
+    const before = (name: string) => sites.find((site) => site.name === name)?.overview.previous
+    expect(before('Here')).toMatchObject({ from: '2025-09-01', to: '2025-12-03' })
+    expect(before('There')).toMatchObject({ from: '2025-09-01', to: '2025-12-02' })
+  })
+
   it('show without one that fails', async () => {
     const good = await createSite({ name: 'Good' })
     const gone = await createSite({ name: 'Gone' })

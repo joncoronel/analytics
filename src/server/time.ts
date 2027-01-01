@@ -76,9 +76,13 @@ export function resolvePeriod(period: Period, today: DateString, first: DateStri
   }
 }
 
-export function comparedRange(range: DateRange, compare: NonNullable<Compare>): DateRange {
+export function comparedRange(
+  range: DateRange,
+  compare: NonNullable<Compare>,
+  interval = defaultInterval(range),
+): DateRange {
   // In months, so that the chart sets March against a whole month and not against parts of two.
-  if (compare === 'previous' && defaultInterval(range) === 'month') return monthsBefore(range)
+  if (compare === 'previous' && interval === 'month') return monthsBefore(range)
   if (compare === 'previous') {
     const length = countDays(range)
     return { from: addDays(range.from, -length), to: addDays(range.to, -length) }
