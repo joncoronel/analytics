@@ -309,8 +309,8 @@
       },
       {
         "name": "menu",
-        "value": "0 0 0 1px oklch(0 0 0 / 0.045), 0 1px 1px -0.5px oklch(0 0 0 / 0.06), 0 3px 3px -1.5px oklch(0 0 0 / 0.06)",
-        "purpose": "Popovers, selects and menus."
+        "value": "0 0 0 1px oklch(0 0 0 / 0.08), 0 2px 4px -1px oklch(0 0 0 / 0.06), 0 12px 32px -4px oklch(0 0 0 / 0.14)",
+        "purpose": "Popovers, selects and menus: POPUP in src/lib/popup.ts, level 5 with shadow 6."
       }
     ],
     "motion": [

@@ -7,11 +7,19 @@ import { Slab } from '@/components/slab'
 import { Skeleton } from '@/components/ui/cubby-ui/skeleton/skeleton'
 import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
 import { count } from '@/lib/format'
+import { DEFAULT_PERIOD } from '@/lib/period'
 import { vitalsQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import type { Vitals } from '@/server/query'
 
-export const Route = createFileRoute('/sites/$siteId/speed')({ component: SpeedPage })
+export const Route = createFileRoute('/sites/$siteId/speed')({
+  loaderDeps: ({ search }) => search,
+  loader: async ({ context: { queryClient }, params: { siteId }, deps }) => {
+    const query = { period: deps.period ?? DEFAULT_PERIOD, filters: deps.filters ?? [] }
+    await queryClient.ensureQueryData(vitalsQuery({ site: siteId }, query))
+  },
+  component: SpeedPage,
+})
 
 const ms = (value: number) => (value < 1000 ? `${Math.round(value)} ms` : `${(value / 1000).toFixed(1)} s`)
 /** Google's limits: up to the first is good, past the second is slow. */

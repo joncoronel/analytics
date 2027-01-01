@@ -11,6 +11,7 @@ import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
 import { APP_NAME } from '@/lib/app'
 import { count } from '@/lib/format'
 import { DEFAULT_PERIOD } from '@/lib/period'
+import { POPUP } from '@/lib/popup'
 import { liveQuery, siteQuery, sitesQuery } from '@/lib/queries'
 import { SiteSearch } from '@/lib/search'
 import { rememberSite } from '@/lib/site-morph'
@@ -99,7 +100,7 @@ function SiteSwitcher({ siteId }: { siteId: string }) {
           </span>
         </span>
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent {...POPUP}>
         {sites.map(({ id, name, domain }) => (
           <SelectItem key={id} value={id}>
             <span className="flex items-center gap-2.5">

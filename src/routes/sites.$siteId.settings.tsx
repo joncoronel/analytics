@@ -18,6 +18,7 @@ import { toast } from '@/components/ui/cubby-ui/toast/toast'
 import { createShare, deleteShare, deleteSite, updateSite } from '@/functions/sites'
 import { filterWords } from '@/lib/dimensions'
 import { dayFull } from '@/lib/format'
+import { POPUP } from '@/lib/popup'
 import { sharesQuery, siteQuery } from '@/lib/queries'
 import type { SiteInfo, SiteSettings } from '@/server/settings'
 
@@ -273,7 +274,7 @@ function Shares({ site }: { site: SiteInfo }) {
             <Label htmlFor="share-end">How long</Label>
             <Select items={ENDS} value={days} onValueChange={(next) => next && setDays(next)}>
               <SelectTrigger id="share-end" className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>{ENDS.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+              <SelectContent {...POPUP}>{ENDS.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
             </Select>
           </div>
         </div>

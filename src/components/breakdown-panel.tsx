@@ -10,6 +10,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/cubby-ui/tabs'
 import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
 import { DIMENSIONS, valueLabel } from '@/lib/dimensions'
 import { count, duration, percent } from '@/lib/format'
+import { usePreload } from '@/lib/preload'
 import { breakdownQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import type { BreakdownRow, Dimension } from '@/server/query'
@@ -36,6 +37,7 @@ export function BreakdownPanel({
   children?: ReactNode
 }) {
   const { source, query, compare } = useReport()
+  const preload = usePreload()
   const [dimension, setDimension] = useState<Dimension>(dimensions[0])
   const { data, isPlaceholderData } = useQuery(breakdownQuery(source, query, dimension, { limit: ROWS, compare }))
   const words = DIMENSIONS[dimension]
@@ -48,7 +50,7 @@ export function BreakdownPanel({
           <Tabs value={dimension} onValueChange={(value) => setDimension(value as Dimension)} className="-mx-1 max-w-[calc(100%+0.5rem)] overflow-x-auto px-1 [scrollbar-width:none]">
             <TabsList size="small" aria-label={`${title} by`}>
               {dimensions.map((value) => (
-                <TabsTrigger key={value} value={value}>
+                <TabsTrigger key={value} value={value} {...preload(breakdownQuery(source, query, value, { limit: ROWS, compare }))}>
                   {DIMENSIONS[value].title}
                 </TabsTrigger>
               ))}
@@ -144,10 +146,12 @@ function ListRow({ dimension, row, most, isFull }: { dimension: Dimension; row: 
 
 /** The whole list, with search. */
 function AllRows({ dimension, total }: { dimension: Dimension; total: number }) {
+  const { source, query, compare } = useReport()
+  const preload = usePreload()
   const [isOpen, setOpen] = useState(false)
   return (
     <Sheet open={isOpen} onOpenChange={setOpen}>
-      <SheetTrigger render={<Button variant="ghost" size="sm" className="-ml-2.5" />}>
+      <SheetTrigger render={<Button variant="ghost" size="sm" className="-ml-2.5" />} {...preload(breakdownQuery(source, query, dimension, { limit: PAGE, search: '', compare }))}>
         See all {count(total)}
       </SheetTrigger>
       <SheetContent className="w-full sm:max-w-2xl">

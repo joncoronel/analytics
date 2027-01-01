@@ -9,6 +9,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/cubby-ui/dropdown-menu'
+import { POPUP } from '@/lib/popup'
 
 type Theme = 'system' | 'light' | 'dark'
 const THEMES = [
@@ -40,7 +41,7 @@ export function ThemeToggle() {
         <HugeiconsIcon icon={Sun03Icon} className="dark:hidden" strokeWidth={2} />
         <HugeiconsIcon icon={Moon02Icon} className="hidden dark:block" strokeWidth={2} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent {...POPUP} align="end">
         <DropdownMenuRadioGroup value={theme} onValueChange={(value) => choose(value as Theme)}>
           {THEMES.map(([value, label, icon]) => (
             <DropdownMenuRadioItem key={value} value={value}>

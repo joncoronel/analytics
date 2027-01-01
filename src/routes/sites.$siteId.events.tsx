@@ -7,17 +7,32 @@ import { Skeleton } from '@/components/ui/cubby-ui/skeleton/skeleton'
 import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
 import { valueLabel } from '@/lib/dimensions'
 import { count, money, percent } from '@/lib/format'
-import { breakdownQuery, overviewQuery, propertiesQuery } from '@/lib/queries'
+import { DEFAULT_PERIOD } from '@/lib/period'
+import { usePreload } from '@/lib/preload'
+import { breakdownQuery, overviewQuery, propertiesQuery, type Source } from '@/lib/queries'
 import { cn } from '@/lib/utils'
-import type { Filter } from '@/server/query'
+import type { Filter, Query } from '@/server/query'
 
-export const Route = createFileRoute('/sites/$siteId/events')({ component: EventsPage })
+const eventsQuery = (source: Source, query: Query) => breakdownQuery(source, query, 'event', { limit: 200 })
+
+export const Route = createFileRoute('/sites/$siteId/events')({
+  loaderDeps: ({ search }) => search,
+  loader: async ({ context: { queryClient }, params: { siteId }, deps }) => {
+    const source = { site: siteId }
+    const query = { period: deps.period ?? DEFAULT_PERIOD, filters: deps.filters ?? [] }
+    const { rows } = await queryClient.ensureQueryData(eventsQuery(source, query))
+    // The first one is open, so its details are needed too.
+    if (rows[0]) await queryClient.prefetchQuery(propertiesQuery(source, query, rows[0].value))
+  },
+  component: EventsPage,
+})
 
 const EXAMPLE = `window.stats?.track('signup', { plan: 'pro' })`
 
 function EventsPage() {
   const { source, query, compare } = useReport()
-  const { data, isPlaceholderData } = useQuery(breakdownQuery(source, query, 'event', { limit: 200 }))
+  const preload = usePreload()
+  const { data, isPlaceholderData } = useQuery(eventsQuery(source, query))
   const { data: overview } = useQuery(overviewQuery(source, query, compare))
   const [chosen, setChosen] = useState<string | null>(null)
   const rows = data?.rows
@@ -52,6 +67,7 @@ function EventsPage() {
                 <button
                   type="button"
                   aria-pressed={row.value === event?.value}
+                  {...preload(propertiesQuery(source, query, row.value))}
                   onClick={() => setChosen(row.value)}
                   className={cn(
                     'hover:bg-surface-hover focus-visible:outline-ring flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left transition-colors duration-150 focus-visible:outline-2',

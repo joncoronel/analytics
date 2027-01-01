@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { Select, SelectContent, SelectEmpty, SelectFilter, SelectInput, SelectItem, SelectList, SelectTrigger, SelectValue } from '@/components/ui/cubby-ui/select'
+import { POPUP } from '@/lib/popup'
 
 const name = (zone: string) => zone.replaceAll('_', ' ')
 
@@ -14,7 +15,7 @@ export function TimeZoneSelect({ value, onChange, id }: { value: string; onChang
         <SelectTrigger id={id} className="w-full">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent {...POPUP}>
           <SelectInput placeholder="Search for a city" aria-label="Search time zones" />
           <SelectEmpty>No time zone has that name</SelectEmpty>
           <SelectList>

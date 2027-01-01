@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/cubby-u
 import { toast } from '@/components/ui/cubby-ui/toast/toast'
 import { addNote, deleteNote } from '@/functions/sites'
 import { dayShort } from '@/lib/format'
+import { POPUP } from '@/lib/popup'
 import { overviewQuery } from '@/lib/queries'
 import { useReport } from './report-context'
 
@@ -39,7 +40,7 @@ export function NoteButton({ siteId }: { siteId: string }) {
       <PopoverTrigger render={<Button variant="ghost" size="sm" leadingIcon={<HugeiconsIcon icon={Flag02Icon} strokeWidth={2} />} />}>
         Notes
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80">
+      <PopoverContent {...POPUP} align="end" className="w-80">
         <form onSubmit={submit} className="flex flex-col gap-2">
           <Input value={text} onChange={(event) => setText(event.target.value)} placeholder="What happened? Launched v2" aria-label="Note" maxLength={500} />
           <div className="flex gap-2">

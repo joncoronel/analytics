@@ -252,12 +252,12 @@ Breakpoints are Tailwind's: 640 and 1024. Cubby UI makes controls a step taller 
 
 ## Elevation & Depth
 
-Depth is mostly tone: grey ground, white slab. Shadows are soft and black at low opacity. They are Cubby UI's eight surface levels, unchanged.
+Depth is mostly tone: grey ground, white slab. Shadows are soft and black at low opacity. They are Cubby UI's eight surface levels, unchanged except for menus in light.
 
 ### Shadow Vocabulary
 
 - **Slab** (`--surface-shadow-combined-2`, `0 0 0 1px oklch(0 0 0 / 0.045), 0 1px 1px -0.5px oklch(0 0 0 / 0.06)`): every slab. A hairline and almost no drop.
-- **Menus** (level 3): popovers, selects and the theme menu. One more soft layer.
+- **Menus** (`POPUP` in `src/lib/popup.ts`, level 5 with shadow 6): popovers, selects and the theme menu. Two levels above the slabs, so they're lighter in dark. In light both are white, so the shadow has a clearer edge and reaches around all sides.
 - **Sheets and dialogs** (level 5): "See all" and deleting a site.
 
 In dark the outline gives way to a faint light edge inside, and the drops are stronger.
@@ -355,6 +355,8 @@ Say what happened and what to do next, in the place where the numbers would be: 
 
 - **Opening a site:** its line and name travel to the site's chart and title in 420ms with `cubic-bezier(0.22, 1, 0.36, 1)`, and go back on return. The rest fades in 180ms. Only one row may have the names (`src/lib/site-morph.ts`).
 - **New data:** a line bends into its next shape in 450ms. Bars change width in 500ms with `--ease-out-expo`.
+- **Waiting:** numbers are asked for when you point at what shows them (`usePreload`), and a placeholder only fades in after 300ms.
+- **Steps in a menu:** the filter menu slides between its two steps with `TransitionPanel` at its own 240ms, forward from the right and back from the left.
 - **Pointing:** the rule and the dot follow at once, with no easing.
 - **Small states:** 150 to 200ms.
 - **Live events:** a new one fades in from 8px above in 400ms.

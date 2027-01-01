@@ -141,3 +141,22 @@
     animation: none !important;
   }
 }
+
+/* Popups (src/lib/popup.ts). In light they're white on white slabs, and Cubby UI's shadow only falls down, so this one has an edge on every side. */
+:root:not(.dark) {
+  --surface-shadow-6:
+    0 0 0 1px oklch(0 0 0 / 0.08), 0 2px 4px -1px oklch(0 0 0 / 0.06),
+    0 12px 32px -4px oklch(0 0 0 / 0.14);
+}
+
+/* Most answers are faster than this, and a placeholder that only flashes is worse than none. */
+[data-slot='skeleton'].skeleton-shimmer {
+  animation:
+    shimmer 1.5s -0.75s linear infinite,
+    skeleton-late 200ms 300ms both;
+}
+@keyframes skeleton-late {
+  from {
+    opacity: 0;
+  }
+}

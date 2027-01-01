@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/cubby-u
 import { Switch } from '@/components/ui/cubby-ui/switch/switch'
 import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
 import { PERIODS, periodLabel } from '@/lib/period'
+import { POPUP } from '@/lib/popup'
 import { cn } from '@/lib/utils'
 import type { Period } from '@/server/query'
 
@@ -40,7 +41,7 @@ export function PeriodPicker({ period, onChange, compare }: Props) {
       <PopoverTrigger render={<Button variant="secondary" leadingIcon={<HugeiconsIcon icon={Calendar03Icon} strokeWidth={2} />} />}>
         <TextMorph value={periodLabel(period)} />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-auto max-w-[calc(100vw-1.5rem)]" viewportClassName="p-0">
+      <PopoverContent {...POPUP} align="end" className="w-auto max-w-[calc(100vw-1.5rem)]" viewportClassName="p-0">
         <div className="flex flex-col sm:flex-row">
           <div role="group" aria-label="Periods" className="grid grid-cols-2 gap-0.5 p-2 sm:w-44 sm:grid-cols-1">
             {PERIODS.map(([value, label]) => (
