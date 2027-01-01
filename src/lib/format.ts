@@ -63,6 +63,19 @@ export function pointLabel(time: string, interval: 'hour' | 'day' | 'week' | 'mo
   return isLong ? dayLong(time) : dayShort(time)
 }
 
+/** "2:05 PM" */
+export const hour12 = formatter({ hour: 'numeric', minute: '2-digit' })
+
+/** "14 minutes", "2 hours 5 minutes", "3 days 4 hours". */
+export function minutesLong(minutes: number) {
+  const part = (amount: number, unit: string) => amount > 0 && `${amount} ${unit}${amount === 1 ? '' : 's'}`
+  const [days, hours, rest] = [Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24, minutes % 60]
+  return [part(days, 'day'), part(hours, 'hour'), !days && part(rest, 'minute')].filter(Boolean).join(' ')
+}
+
+/** Never rounded up: with any outage it isn't 100%. */
+export const uptimeShare = (share: number) => `${Math.floor(share * 10_000 + 1e-6) / 100}%`
+
 export function ago(time: number, now: number) {
   const seconds = Math.max(0, Math.round((now - time) / 1000))
   if (seconds < 60) return `${seconds}s ago`

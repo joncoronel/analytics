@@ -9,7 +9,9 @@ export default defineConfig({
   worker: {
     name: 'analytics',
     compatibilityDate: '2026-12-17',
-    compatibilityFlags: ['nodejs_compat'],
+    // The second one: without it, a site on the same domain as this Worker is asked for its
+    // page in a way that skips Cloudflare, and then it can look down while it isn't.
+    compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
     entrypoint,
     env: {
       // The Cloudflare Access application in front of this Worker (src/server/access.ts).

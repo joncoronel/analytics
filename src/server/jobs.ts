@@ -68,24 +68,27 @@ async function alerts(site: SiteInfo, state: JobState, now: number) {
   }
 }
 
-/** Down after two failures in a row, so one hiccup wakes nobody. */
-async function uptime(site: SiteInfo, state: JobState) {
-  if (!site.uptimeAlert) return
-  // The domain is saved without www, and some sites only answer with it.
-  const problem = await check(site.domain)
-  if (problem && (await check(`www.${site.domain}`))) {
-    state.failures = (state.failures ?? 0) + 1
-    if (state.failures >= 2 && !state.isDown) {
-      const lines = [`https://${site.domain} seems to be down. ${problem}`]
-      state.isDown = await sendEmail(site.recipients, `${site.name} is down`, lines)
-    }
+async function uptime(site: SiteInfo, state: JobState, now: number) {
+  const stub = exports.Site.getByName(site.id)
+  if (!site.uptimeCheck) {
+    if (state.isChecked) await stub.pauseChecks()
+    state.isChecked = state.isDown = false
     return
   }
-  if (state.isDown) {
+  state.isChecked = true
+  // The domain is saved without www, and some sites only answer with it.
+  const problem = await check(site.domain)
+  const isProblem = problem !== null && (await check(`www.${site.domain}`)) !== null
+  const isDown = await stub.recordCheck(now, isProblem ? problem : null)
+  if (!site.uptimeAlert) {
+    state.isDown = false
+  } else if (isDown && !state.isDown) {
+    const lines = [`https://${site.domain} seems to be down. ${problem}`]
+    state.isDown = await sendEmail(site.recipients, `${site.name} is down`, lines)
+  } else if (!isDown && state.isDown) {
     await sendEmail(site.recipients, `${site.name} is back`, [`https://${site.domain} works again.`])
+    state.isDown = false
   }
-  state.failures = 0
-  state.isDown = false
 }
 
 /** What's wrong, or null when the site answers. */

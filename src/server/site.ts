@@ -24,6 +24,7 @@ import type {
   Vitals,
   VitalsInput,
 } from './query'
+import { UPTIME_SCHEMA, UptimeLog } from './uptime'
 import { runReport, runSharedReport, type SharedReport } from './report'
 import {
   PASSIVE_EVENTS,
@@ -102,13 +103,15 @@ export type Engagement = Sender & {
 }
 
 type Row = Record<string, SqlStorageValue>
-export type SeedRows = { sessions: Row[]; events: Row[] }
+export type SeedRows = { sessions: Row[]; events: Row[]; uptime?: Row[]; outages?: Row[] }
 
 export type SiteConfig = { domain: string; timeZone: string }
 export type SiteStatus = {
   live: number
   /** When the last event came in, in ms. Null before the first. */
   lastEvent: number | null
+  /** When it went down, in ms. Null while it's up, or isn't checked. */
+  downSince: number | null
   databaseBytes: number
 }
 
@@ -162,6 +165,7 @@ const SCHEMA = [
      date TEXT NOT NULL,
      text TEXT NOT NULL
    );`,
+  UPTIME_SCHEMA,
 ]
 
 /**
@@ -450,6 +454,7 @@ export class Site extends DurableObject {
     return {
       live: this.#liveVisitors(Date.now()),
       lastEvent: last && Math.floor(last / 1000),
+      downSince: this.#uptime().downSince(),
       databaseBytes: sql.databaseSize,
     }
   }
@@ -469,6 +474,21 @@ export class Site extends DurableObject {
         limit,
       )
       .toArray()
+  }
+
+  // Uptime
+
+  /** Says whether the site is down now. */
+  recordCheck(now: number, problem: string | null): boolean {
+    return this.#uptime().record(now, problem)
+  }
+
+  pauseChecks() {
+    this.#uptime().pause()
+  }
+
+  uptime() {
+    return this.#uptime().report(Date.now())
   }
 
   // Notes
@@ -527,11 +547,13 @@ export class Site extends DurableObject {
   }
 
   /** Writes made-up rows. Only for src/server/dev-seed.ts. */
-  devImport({ sessions, events }: SeedRows) {
+  devImport({ sessions, events, uptime = [], outages = [] }: SeedRows) {
     if (!import.meta.env.DEV) throw new Error('Only with pnpm dev')
     this.ctx.storage.transactionSync(() => {
       for (const row of sessions) insert(this.ctx.storage.sql, 'sessions', row)
       for (const row of events) insert(this.ctx.storage.sql, 'events', row)
+      for (const row of uptime) insert(this.ctx.storage.sql, 'uptime', row)
+      for (const row of outages) insert(this.ctx.storage.sql, 'outages', row)
     })
   }
 
@@ -551,6 +573,10 @@ export class Site extends DurableObject {
   #forgetSummaries() {
     this.ctx.storage.sql.exec('DELETE FROM summaries')
     this.ctx.storage.kv.delete('summarized')
+  }
+
+  #uptime() {
+    return new UptimeLog(this.ctx.storage, this.#configured().timeZone)
   }
 
   #reports() {
@@ -690,7 +716,7 @@ function liveBounds(now: number): [number, number] {
   return [(now - 6 * HOUR) * 1000, now - LIVE_WINDOW]
 }
 
-function insert(sql: SqlStorage, table: 'sessions' | 'events', row: Row) {
+function insert(sql: SqlStorage, table: 'sessions' | 'events' | 'uptime' | 'outages', row: Row) {
   const columns = Object.keys(row)
   sql.exec(
     `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,

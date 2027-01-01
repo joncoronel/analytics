@@ -1,6 +1,7 @@
 import { isAdmin, isFromElsewhere } from './access'
 import { handleApi } from './api'
 import { handleShare } from './share-api'
+import { handleStatus } from './status-api'
 import { handleTrack } from './track'
 
 /** Decides who answers a request, and who may ask. `app` is the dashboard. */
@@ -9,7 +10,8 @@ export async function route(request: Request, app: () => Response | Promise<Resp
   // Open to everyone. Cloudflare Access lets the same addresses through (README.md).
   if (pathname === '/api/track') return handleTrack(request)
   if (pathname.startsWith('/api/share/')) return handleShare(request)
-  if (pathname.startsWith('/share/')) return app()
+  if (pathname.startsWith('/api/status/')) return handleStatus(request)
+  if (pathname.startsWith('/share/') || pathname.startsWith('/status/')) return app()
 
   // Everything else is yours: the dashboard, its server functions and the API.
   if (isFromElsewhere(request) || !(await isAdmin(request))) {

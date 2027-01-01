@@ -22,6 +22,7 @@ await getBreakdown({ data: { siteId, query, dimension: 'page', limit: 10 } })
 | `getBreakdown` | One list: the values of a `dimension`, most visitors first. Has `search`, `limit` and `offset`. Search finds values as they're kept and as the dashboard shows them: "DE" and "Germany" |
 | `getProperties` | The properties an event was sent with, and their values |
 | `getVitals` | Page speed: LCP, INP, CLS, FCP and TTFB |
+| `getUptime` | Whether the site answered: its state now, the last 90 days, the share of checks answered over 7, 30 and 90 days, and the outages |
 | `getLive` | Who's there now, page views in the last 30 minutes, and the newest events. Ask again every 5 to 10 seconds |
 
 **Periods:** `today`, `yesterday`, `7d`, `30d`, `90d`, `month`, `last_month`, `year`, `12mo`, `all`, or `{ from, to }` with days such as `2026-12-31`. Days are those of the site's time zone.
@@ -52,7 +53,7 @@ Things to show well:
 | `addNote`, `deleteNote` | Notes on the chart. They come with `getOverview` |
 | `getShares`, `createShare`, `deleteShare` | Links to a public dashboard, with fixed filters, a password or an end date |
 
-Settings include the time zone, `recipients`, `weeklyReport`, `monthlyReport`, `spikeAlert`, `quietAlert` and `uptimeAlert`. See `SiteSettings`.
+Settings include the time zone, `recipients`, `weeklyReport`, `monthlyReport`, `spikeAlert`, `quietAlert`, `uptimeCheck`, `uptimeAlert` and `statusPage`. See `SiteSettings`.
 
 To add a site, a screen should show this, with the site's id:
 
@@ -61,6 +62,10 @@ To add a site, a screen should show this, with the site's id:
 ```
 
 **Export:** link to `/api/sites/SITE_ID/export?period=30d`. It downloads every event as CSV.
+
+## Status pages
+
+With `statusPage` on, `/status/DOMAIN` is open to everyone. `GET /api/status/DOMAIN` gives `{ name, domain, uptime }`, with the same `uptime` as `getUptime`. Nothing else about a site belongs there.
 
 ## Shared dashboards
 

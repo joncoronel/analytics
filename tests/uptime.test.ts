@@ -1,0 +1,119 @@
+import { env } from 'cloudflare:workers'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { runJobs } from '../src/server/jobs'
+import type { PublicStatus } from '../src/server/status-api'
+import { DAY, HOUR, MINUTE, NOON, createSite, registry, send, setTime, siteOf, stubFetch } from './helpers'
+
+const mails: { subject: string }[] = []
+beforeEach(() => {
+  setTime(NOON)
+  stubFetch()
+  mails.length = 0
+  Object.assign(env, { EMAIL: { send: async (mail: { subject: string }) => void mails.push(mail) } })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+/** One check for each, 5 minutes apart: "." is answered and "x" is not. */
+async function checks(pattern: string, from = NOON) {
+  let now = from
+  for (const mark of pattern) {
+    stubFetch(() => new Response('', { status: mark === 'x' ? 503 : 200 }))
+    setTime(now)
+    await runJobs(now)
+    now += 5 * MINUTE
+  }
+}
+
+describe('checks', () => {
+  it('keep an outage from its first failure until the site answers', async () => {
+    const site = await createSite({ timeZone: 'America/New_York' })
+    await checks('..xxx.')
+    const { state, outages, days, shares, lastCheck } = await siteOf(site).uptime()
+    expect(state).toBe('up')
+    expect(lastCheck).toBe(NOON + 25 * MINUTE)
+    expect(outages).toEqual([
+      { from: '2026-12-15T07:10-05:00', to: '2026-12-15T07:25-05:00', minutes: 15, reason: 'It answered with an error: 503.' },
+    ])
+    expect(days).toHaveLength(90)
+    expect(days.at(-1)).toEqual({ date: '2026-12-15', checks: 6, downMinutes: 15 })
+    expect(days.at(-2)).toEqual({ date: '2026-12-14', checks: 0, downMinutes: 0 })
+    expect(shares).toEqual([7, 30, 90].map((days) => ({ days, share: 0.5 })))
+  })
+
+  it('leave out a single failure, also twice with a gap', async () => {
+    const site = await createSite()
+    await checks('.x.x.')
+    await checks('x', NOON + 3 * HOUR)
+    await checks('x', NOON + 5 * HOUR)
+    expect(await siteOf(site).uptime()).toMatchObject({ outages: [], shares: [{ share: 1 }, {}, {}] })
+  })
+
+  it('wait for a site that never answered', async () => {
+    const site = await createSite({ uptimeAlert: true, recipients: ['me@example.com'] })
+    await checks('xxx')
+    expect(await siteOf(site).uptime()).toMatchObject({ state: 'waiting', lastCheck: null, outages: [] })
+    expect(mails).toHaveLength(0)
+  })
+
+  it('say that it is down, for how long, and that nobody looks anymore', async () => {
+    const site = await createSite()
+    await checks('.xx')
+    expect(await siteOf(site).uptime()).toMatchObject({ state: 'down', outages: [{ to: null, minutes: 5 }] })
+    expect((await siteOf(site).status()).downSince).toBe(NOON + 5 * MINUTE)
+
+    await registry().update(site.id, { uptimeCheck: false })
+    await checks('xx', NOON + 15 * MINUTE)
+    setTime(NOON + 2 * HOUR)
+    expect(await siteOf(site).uptime()).toMatchObject({
+      state: 'unknown',
+      outages: [{ from: '2026-12-15T12:05+00:00', to: '2026-12-15T12:10+00:00' }],
+    })
+    expect((await siteOf(site).status()).downSince).toBeNull()
+  })
+
+  it('put an outage over midnight in both days', async () => {
+    const site = await createSite()
+    await checks('.xxx.', Date.UTC(2026, 11, 15, 23, 50))
+    const { days } = await siteOf(site).uptime()
+    expect(days.slice(-2)).toEqual([
+      { date: '2026-12-15', checks: 2, downMinutes: 5 },
+      { date: '2026-12-16', checks: 3, downMinutes: 10 },
+    ])
+  })
+
+  it('forget what is older than 90 days', async () => {
+    const site = await createSite()
+    await checks('.xx.')
+    await checks('.', NOON + 100 * DAY)
+    expect((await siteOf(site).uptime()).outages).toEqual([])
+  })
+})
+
+describe('the status page', () => {
+  const get = (domain: string, init?: RequestInit) => send(`/api/status/${domain}`, init)
+
+  it('is only there when it is on, and shows nothing else', async () => {
+    const site = await createSite({ domain: 'status.test', name: 'Status', recipients: ['me@example.com'] })
+    expect((await get('status.test')).status).toBe(404)
+    await registry().update(site.id, { statusPage: true })
+    await checks('.')
+    const response = await get('Status.test')
+    expect(response.status).toBe(200)
+    const status = await response.json<PublicStatus>()
+    expect(Object.keys(status).sort()).toEqual(['domain', 'name', 'uptime'])
+    expect(status).toMatchObject({ name: 'Status', domain: 'status.test', uptime: { state: 'up' } })
+    expect((await send('/status/status.test')).status).toBe(200)
+  })
+
+  it.each(['', 'nope.test', '%E0%A4%A', 'status.test/more', "' OR 1=1"])('is not at %j', async (domain) => {
+    expect((await get(domain)).status).toBe(404)
+  })
+
+  it('can only be read', async () => {
+    await createSite({ domain: 'read.test', statusPage: true })
+    expect((await get('read.test', { method: 'POST' })).status).toBe(404)
+  })
+})

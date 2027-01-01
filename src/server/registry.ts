@@ -11,7 +11,8 @@ export type JobState = {
   lastMonthly?: string
   lastSpike?: number
   isQuiet?: boolean
-  failures?: number
+  isChecked?: boolean
+  /** Was mailed about. */
   isDown?: boolean
 }
 
@@ -69,6 +70,11 @@ export class Registry extends DurableObject {
       .toArray()
       .at(0)
     return row ? toSite(row) : null
+  }
+
+  /** The site with this domain, when its status page is on. */
+  withStatusPage(domain: string): SiteInfo | null {
+    return this.list().find((site) => site.statusPage && site.domain === domain.toLowerCase()) ?? null
   }
 
   async create(settings: SiteSettings): Promise<SiteInfo> {

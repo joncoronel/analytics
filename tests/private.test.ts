@@ -280,6 +280,7 @@ describe('jobs', () => {
 
   it('warn when the site is down, and when it is back', async () => {
     await createSite({ recipients, uptimeAlert: true })
+    await runJobs(NOON - 5 * MINUTE)
     stubFetch(() => new Response('', { status: 503 }))
     await runJobs(NOON)
     expect(mails).toHaveLength(0)

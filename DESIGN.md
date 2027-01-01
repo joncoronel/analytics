@@ -347,6 +347,10 @@ Each measure has a scale in three parts: blue at 55%, blue at 25%, then ink at 1
 
 The script sits in a well with a copy button. Under it, the coral dot and "Waiting for the first visit" turn into a tick and "It works" by themselves.
 
+### Uptime
+
+A bar for each of 90 days, blue for answered and grey for not checked. Red (`--down`) fills it from the top by how much of the day the site was down, and at least a quarter, so a short outage is seen too. Pointing at a day names it in the line under the bars. What is down right now is coral with words, "Down for 24 minutes", as everything that is happening now. The public status page is the same report in a narrow column, with the project's own icon and name and nothing of this app.
+
 ### Empty and failed
 
 Say what happened and what to do next, in the place where the numbers would be: "Nobody came by in this period", "This link doesn't work anymore". What wasn't measured says "Not measured", never zero. In a narrow column that is a dash, with the words for screen readers. Numbers that didn't come say so in their own place, with "Try again" (`LoadError`), and the rest of the page keeps working.

@@ -21,10 +21,13 @@ type Plan = {
   spikes: { ago: number; times: number; source: string; note?: string }[]
   pages: Weighted<string>
   sources: Weighted<string>
+  /** How long ago in minutes it went down, for how long, and why. Without an end it's down now. */
+  outages: { ago: number; minutes: number | null; reason: string }[]
   events: { name: string; chance: number; props: () => Record<string, unknown>; amount?: number }[]
 }
 
 const DAYS = 400
+const NO_ANSWER = 'It gave no answer within 10 seconds.'
 const SOURCES: Weighted<string> = [
   ['', 34], ['google.com', 26], ['t.co', 9], ['chatgpt.com', 8], ['github.com', 7],
   ['news.ycombinator.com', 2], ['reddit.com', 4], ['claude.ai', 3], ['perplexity.ai', 2], ['bing.com', 3],
@@ -46,7 +49,7 @@ const HOURS = [2, 1, 1, 1, 1, 2, 4, 6, 9, 11, 12, 12, 11, 12, 13, 12, 11, 10, 9,
 
 const PLANS: Plan[] = [
   {
-    name: 'skillpeep', domain: 'skillpeep.dev', daily: 96, growth: 1.9,
+    name: 'skillpeep', domain: 'skillpeep.dev', outages: [{ ago: 19_000, minutes: 35, reason: 'It answered with an error: 503.' }, { ago: 61_000, minutes: 190, reason: NO_ANSWER }], daily: 96, growth: 1.9,
     spikes: [
       { ago: 13, times: 3.4, source: 'news.ycombinator.com', note: 'On Hacker News' },
       { ago: 47, times: 2, source: 't.co', note: 'Launched compare' },
@@ -59,7 +62,7 @@ const PLANS: Plan[] = [
     ],
   },
   {
-    name: 'Yoink X', domain: 'yoinkx.com', daily: 58, growth: 1.5,
+    name: 'Yoink X', domain: 'yoinkx.com', outages: [{ ago: 40_300, minutes: 10, reason: 'It answered with an error: 500.' }], daily: 58, growth: 1.5,
     spikes: [{ ago: 5, times: 2.1, source: 't.co', note: 'GIF thread took off' }],
     pages: [['/', 52], ['/credits', 2], ['/privacy', 2], ['/josh/status/1871', 6], ['/emil/status/1902', 5]],
     sources: [['', 38], ['t.co', 34], ['google.com', 14], ['reddit.com', 6], ['chatgpt.com', 3]],
@@ -69,19 +72,19 @@ const PLANS: Plan[] = [
     ],
   },
   {
-    name: 'Cubby UI', domain: 'cubby-ui.dev', daily: 44, growth: 0.85,
+    name: 'Cubby UI', domain: 'cubby-ui.dev', outages: [], daily: 44, growth: 0.85,
     spikes: [{ ago: 30, times: 1.9, source: 'github.com' }],
     pages: [['/', 24], ['/docs/components/button', 12], ['/docs/components/text-morph', 14], ['/docs/getting-started/installation', 11], ['/docs/components/drawer', 7], ['/docs/components/select', 6], ['/docs/getting-started/theming', 4]],
     sources: [['', 30], ['github.com', 20], ['google.com', 22], ['t.co', 10], ['ui.shadcn.com', 9], ['claude.ai', 4]],
     events: [{ name: 'copy_install', chance: 0.3, props: () => ({ component: pick([['text-morph', 5], ['button', 3], ['drawer', 2]]), manager: pick([['pnpm', 5], ['npm', 4], ['bun', 2]]) }) }],
   },
   {
-    name: 'Vaultplanner', domain: 'vaultplanner.app', daily: 9, growth: 1.2, spikes: [],
+    name: 'Vaultplanner', domain: 'vaultplanner.app', outages: [{ ago: 24, minutes: null, reason: NO_ANSWER }, { ago: 30_000, minutes: 1_200, reason: 'It answered with an error: 522.' }], daily: 9, growth: 1.2, spikes: [],
     pages: [['/', 40], ['/plan', 22], ['/pricing', 9]],
     sources: [['', 60], ['google.com', 20]],
     events: [{ name: 'signup', chance: 0.1, props: () => ({ plan: pick([['free', 8], ['pro', 2]]) }) }],
   },
-  { name: 'Portfolio', domain: 'portfolio.test', daily: 0, growth: 1, spikes: [], pages: [['/', 1]], sources: [['', 1]], events: [] },
+  { name: 'Portfolio', domain: 'portfolio.test', outages: [], daily: 0, growth: 1, spikes: [], pages: [['/', 1]], sources: [['', 1]], events: [] },
 ]
 
 // The same numbers every time, so two looks at a screen can be compared.
@@ -119,6 +122,10 @@ export async function seed(timeZone: string) {
     for (const { ago, note } of plan.spikes) {
       if (note) await stub.addNote(dateOf(now - ago * DAY, timeZone), note)
     }
+    if (plan.daily) {
+      await stub.devImport(makeUptime(plan, now, timeZone))
+      await registry.update(site.id, { statusPage: true })
+    }
     while (await stub.summarize());
     made.push(`${site.name}: ${site.id}`)
   }
@@ -127,6 +134,24 @@ export async function seed(timeZone: string) {
 
 const dateOf = (time: number, timeZone: string) =>
   Temporal.Instant.fromEpochMilliseconds(time).toZonedDateTimeISO(timeZone).toPlainDate().toString()
+
+/** 62 days of checks, so the older days show as not checked. */
+function makeUptime({ outages }: Plan, now: number, timeZone: string): SeedRows {
+  const rows = outages.map(({ ago, minutes, reason }) => {
+    const start = now - ago * MINUTE
+    return { start, end: minutes === null ? null : start + minutes * MINUTE, reason }
+  })
+  const uptime = new Map<string, { day: string; checks: number; down: number; last: number }>()
+  for (let time = now - 62 * DAY; time <= now; time += 5 * MINUTE) {
+    const day = dateOf(time, timeZone)
+    const row = uptime.get(day) ?? { day, checks: 0, down: 0, last: 0 }
+    row.checks++
+    row.last = time
+    if (rows.some(({ start, end }) => time >= start && time < (end ?? Infinity))) row.down++
+    uptime.set(day, row)
+  }
+  return { sessions: [], events: [], uptime: [...uptime.values()], outages: rows }
+}
 
 function makeDay(plan: Plan, now: number, ago: number, timeZone: string, rows: SeedRows, used: Set<number>) {
   const date = Temporal.PlainDate.from(dateOf(now - ago * DAY, timeZone))

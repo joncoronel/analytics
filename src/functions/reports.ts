@@ -12,6 +12,7 @@ import {
   type PropertyBreakdown,
   type Vitals,
 } from '../server/query'
+import type { Uptime } from '../server/uptime'
 import { adminOnly } from './admin-only'
 
 const siteId = z.object({ siteId: z.string() })
@@ -46,3 +47,9 @@ export const getLive = createServerFn({ method: 'GET' })
   .middleware([adminOnly])
   .validator(siteId)
   .handler(({ data }): Promise<Live> => siteOf(data.siteId).live())
+
+/** Whether the site answered over the last 90 days. */
+export const getUptime = createServerFn({ method: 'GET' })
+  .middleware([adminOnly])
+  .validator(siteId)
+  .handler(({ data }): Promise<Uptime> => siteOf(data.siteId).uptime())

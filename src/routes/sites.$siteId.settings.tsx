@@ -53,6 +53,7 @@ function SettingsPage() {
         <InstallScript siteId={siteId} domain={site.domain} />
       </Part>
       <General site={site} />
+      <Uptime site={site} />
       <Mail site={site} />
       <Shares site={site} />
       <Part title="Your own visits" about="They count like anyone's, unless you turn them off.">
@@ -73,9 +74,9 @@ function SettingsPage() {
 }
 
 /** What it is at the left, and what you can do at the right. */
-function Part({ title, about, children }: { title: string; about: string; children: ReactNode }) {
+function Part({ id, title, about, children }: { id?: string; title: string; about: string; children: ReactNode }) {
   return (
-    <section className="grid gap-x-12 gap-y-4 p-5 sm:p-7 lg:grid-cols-[16rem_1fr]">
+    <section id={id} className="scroll-mt-4 grid gap-x-12 gap-y-4 p-5 sm:p-7 lg:grid-cols-[16rem_1fr]">
       <div>
         <h2 className="text-title font-semibold">{title}</h2>
         <p className="text-muted-foreground mt-1 max-w-[40ch]">{about}</p>
@@ -118,6 +119,27 @@ function General({ site }: { site: SiteInfo }) {
   )
 }
 
+function Uptime({ site }: { site: SiteInfo }) {
+  const save = useSave(site.id)
+  const [origin, setOrigin] = useState('')
+  useEffect(() => setOrigin(window.location.origin), [])
+  const path = `/status/${site.domain}`
+  return (
+    <Part id="uptime" title="Uptime" about="Whether your site answers when somebody opens it.">
+      <div className="-mt-2 max-w-md">
+        <Toggle label="Check the site" about="Asks for the home page every 5 minutes" isOn={site.uptimeCheck} isOff={false} onChange={(uptimeCheck) => save.mutate({ uptimeCheck })} />
+        <Toggle label="Public status page" about="Shows everyone if it's up, and past outages" isOn={site.statusPage} isOff={!site.uptimeCheck && !site.statusPage} onChange={(statusPage) => save.mutate({ statusPage })} />
+        {site.statusPage && (
+          <p className="bg-muted mt-2 flex items-center gap-2 rounded-2xl py-1.5 pr-2 pl-4">
+            <a href={path} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate font-medium underline">{origin.replace(/^https?:\/\//, '')}{path}</a>
+            <Copy content={`${origin}${path}`} aria-label="Copy the address of the status page" />
+          </p>
+        )}
+      </div>
+    </Part>
+  )
+}
+
 function Mail({ site }: { site: SiteInfo }) {
   const save = useSave(site.id)
   const [text, setText] = useState(site.recipients.join(', '))
@@ -142,7 +164,7 @@ function Mail({ site }: { site: SiteInfo }) {
       <div className="mt-4 max-w-md">
         <Toggle label="Every Monday" about="The week before" isOn={site.weeklyReport} isOff={hasNone} onChange={(weeklyReport) => save.mutate({ weeklyReport })} />
         <Toggle label="Every 1st of the month" about="The month before" isOn={site.monthlyReport} isOff={hasNone} onChange={(monthlyReport) => save.mutate({ monthlyReport })} />
-        <Toggle label="When the site is down" about="Checked every 5 minutes" isOn={site.uptimeAlert} isOff={hasNone} onChange={(uptimeAlert) => save.mutate({ uptimeAlert })} />
+        <Toggle label="When the site is down" about={site.uptimeCheck ? 'And when it\'s back' : 'Turn on the check above first'} isOn={site.uptimeAlert} isOff={hasNone || !site.uptimeCheck} onChange={(uptimeAlert) => save.mutate({ uptimeAlert })} />
         <Limit label="When it gets busy" before="More than" after="people at once" first={50} value={site.spikeAlert} isOff={hasNone} onChange={(spikeAlert) => save.mutate({ spikeAlert })} />
         <Limit label="When visits stop" before="None for" after="hours" first={24} most={720} value={site.quietAlert} isOff={hasNone} onChange={(quietAlert) => save.mutate({ quietAlert })} />
         {hasNone && <p className="text-muted-foreground mt-3 text-xs">Add an address first.</p>}
