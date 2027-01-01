@@ -54,14 +54,10 @@ export function valueLabel(dimension: Dimension | 'property', value: string): { 
   return { name: value }
 }
 
-/** Lists that show other words than the server has, such as "Germany" for DE. */
-const TRANSLATED: Dimension[] = ['source', 'channel', 'country', 'region', 'city', 'device', 'browser', 'os', 'event']
-export const isTranslated = (dimension: Dimension) => TRANSLATED.includes(dimension)
-
-/** Whether a value is what somebody searches for, going by what they see. */
+/** Whether a value is what somebody searches for: as it's kept, or as they see it, such as "Germany" for DE. */
 export function matches(dimension: Dimension, value: string, search: string) {
   const { name, rest = '' } = valueLabel(dimension, value)
-  return `${name} ${rest}`.toLowerCase().includes(search.toLowerCase())
+  return [value, `${name} ${rest}`].some((words) => words.toLowerCase().includes(search.toLowerCase()))
 }
 
 const OPERATORS = { is: 'is', is_not: 'is not', contains: 'contains', contains_not: "doesn't contain" }

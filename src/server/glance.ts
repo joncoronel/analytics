@@ -2,6 +2,7 @@ import { exports } from 'cloudflare:workers'
 import { OverviewInput, type Overview, type Period } from './query'
 import type { SiteInfo } from './settings'
 import type { SiteStatus } from './site'
+import { countDays, defaultInterval } from './time'
 
 /** `status` and `overview` are null when the site didn't answer. */
 export type SiteGlance = SiteInfo &
@@ -10,16 +11,27 @@ export type SiteGlance = SiteInfo &
 /** Every site with its numbers over one period, next to the period before. */
 export async function glance(period: Period): Promise<SiteGlance[]> {
   const sites = await exports.Registry.getByName('main').list()
-  const ask = sites.map((site) => ({ site, stub: exports.Site.getByName(site.id) }))
-  const from = period === 'all' ? await firstDay(ask.map(({ stub }) => stub)) : null
+  const asked = await Promise.all(
+    sites.map(async (site) => {
+      const stub = exports.Site.getByName(site.id)
+      return { site, stub, range: await stub.range(period).catch(() => null) }
+    }),
+  )
+  const ranges = asked.flatMap(({ range }) => range ?? [])
+  // "All time" starts with the first of these sites, so it's the same time for each.
+  const from = period === 'all' ? ranges.map((range) => range.from).sort().at(0) : undefined
+  const shared = ranges.map((range) => ({ ...range, from: from ?? range.from }))
+  // It may be a day later for some sites, and then only they would get days instead of hours.
+  const longest = shared.sort((a, b) => countDays(b) - countDays(a)).at(0)
+  const interval = longest && defaultInterval(longest)
   return Promise.all(
-    ask.map(async ({ site, stub }): Promise<SiteGlance> => {
+    asked.map(async ({ site, stub, range }): Promise<SiteGlance> => {
       try {
-        const query = { period: from ? { from, to: (await stub.range('today')).to } : period }
+        const query = { period: from && range ? { from, to: range.to } : period }
         const compare = from ? null : 'previous'
         const [status, overview] = await Promise.all([
           stub.status(),
-          stub.overview(OverviewInput.parse({ query, compare })),
+          stub.overview(OverviewInput.parse({ query, compare, interval })),
         ])
         return { ...site, status, overview }
       } catch (error) {
@@ -29,12 +41,4 @@ export async function glance(period: Period): Promise<SiteGlance[]> {
       }
     }),
   )
-}
-
-/** The day the first of these sites started, so "all time" is the same time for each. */
-async function firstDay(stubs: { range(period: Period): Promise<{ from: string }> }[]) {
-  const days = await Promise.all(
-    stubs.map((stub) => stub.range('all').then(({ from }) => from, () => null)),
-  )
-  return days.filter((day) => day !== null).sort().at(0) ?? null
 }

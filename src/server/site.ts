@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { DurableObject } from 'cloudflare:workers'
 import type { z } from 'zod'
+import { matches } from '../lib/dimensions'
 import { channelOf } from './channel'
 import { migrate } from './migrate'
 import type {
@@ -391,10 +392,8 @@ export class Site extends DurableObject {
     const before = this.#before(range, compare)
     const previous =
       before && (await reports.total(before, dimension, query.filters, this.#untilNow(range)))
-    const search = input.search.toLowerCase()
-    const rows = toBreakdown(current, previous).filter((row) =>
-      row.value.toLowerCase().includes(search),
-    )
+    const all = toBreakdown(current, previous)
+    const rows = input.search ? all.filter(({ value }) => matches(dimension, value, input.search)) : all
     return { rows: rows.slice(input.offset, input.offset + input.limit), total: rows.length }
   }
 

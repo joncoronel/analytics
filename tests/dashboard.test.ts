@@ -27,6 +27,7 @@ describe('names', () => {
     expect(matches('city', 'Berlin, Berlin, DE', 'Germany')).toBe(true)
     expect(matches('event', 'outbound', 'another site')).toBe(true)
     expect(matches('source', '', 'direct')).toBe(true)
+    expect(matches('country', 'DE', 'de')).toBe(true)
     expect(matches('country', 'DE', 'france')).toBe(false)
   })
 })
@@ -73,6 +74,19 @@ it('compares how often an event happened with how often it did', async () => {
     compare: 'previous',
   })
   expect(rows).toMatchObject([{ value: 'save', visitors: 1, previousVisitors: 1, events: 3, previousEvents: 1 }])
+})
+
+it('searches every row by the words people see', async () => {
+  const site = await createSite()
+  await track(site, { ip: '1.1.1.1', cf: { country: 'NL' } })
+  await track(site, { ip: '2.2.2.2', cf: { country: 'NL' } })
+  await track(site, { ip: '3.3.3.3', cf: { country: 'DE' } })
+  const search = async (words: string) =>
+    await report<Breakdown>(site, { report: 'breakdown', dimension: 'country', search: words, limit: 1 })
+  // Further down than the limit reaches.
+  expect(await search('german')).toMatchObject({ rows: [{ value: 'DE' }], total: 1 })
+  expect((await search('de')).rows).toMatchObject([{ value: 'DE' }])
+  expect((await search('France')).total).toBe(0)
 })
 
 it('gives every live event its own id', async () => {
@@ -122,6 +136,17 @@ describe('all sites', () => {
     expect([on('Here', '2026-12-15'), on('Here', '2026-12-14')]).toEqual([1, 0])
     expect([on('There', '2026-12-15'), on('There', '2026-12-14')]).toEqual([0, 1])
     expect(sites.map(({ overview }) => overview.current).sort()).toEqual([6, 7])
+  })
+
+  it('all show hours or all show days', async () => {
+    setTime(Date.UTC(2026, 11, 3, 2)) // The 3rd, and still the 2nd in New York.
+    const here = await createSite({ name: 'Here' })
+    const there = await createSite({ name: 'There', timeZone: 'America/New_York' })
+    await track(here)
+    await track(there)
+    const { times, sites } = await answered('month', [here, there])
+    expect(sites.map(({ overview }) => overview.interval)).toEqual(['day', 'day'])
+    expect(times).toEqual(['2026-12-01', '2026-12-02', '2026-12-03'])
   })
 
   it('show without one that fails', async () => {

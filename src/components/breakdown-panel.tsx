@@ -8,10 +8,10 @@ import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, SheetTrigger }
 import { Skeleton } from '@/components/ui/cubby-ui/skeleton/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/cubby-ui/tabs'
 import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
-import { DIMENSIONS, isTranslated, matches, valueLabel } from '@/lib/dimensions'
+import { DIMENSIONS, valueLabel } from '@/lib/dimensions'
 import { count, duration, percent } from '@/lib/format'
 import { usePreload } from '@/lib/preload'
-import { PANEL_ROWS, panelQuery, searchQuery } from '@/lib/queries'
+import { PANEL_ROWS, breakdownQuery, panelQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { MAX_ROWS, type BreakdownRow, type Dimension } from '@/server/query'
 import { BarRow } from './bar-row'
@@ -143,7 +143,7 @@ function AllRows({ dimension, total }: { dimension: Dimension; total: number }) 
   const [isOpen, setOpen] = useState(false)
   return (
     <Sheet open={isOpen} onOpenChange={setOpen}>
-      <SheetTrigger render={<Button variant="ghost" size="sm" className="-ml-2.5" />} {...preload(searchQuery(source, query, dimension, { limit: PAGE, compare }))}>
+      <SheetTrigger render={<Button variant="ghost" size="sm" className="-ml-2.5" />} {...preload(breakdownQuery(source, query, dimension, { limit: PAGE, search: '', compare }))}>
         See all {count(total)}
       </SheetTrigger>
       <SheetContent className="w-full sm:max-w-2xl">
@@ -162,11 +162,10 @@ function AllRowsList({ dimension }: { dimension: Dimension }) {
   const [text, setText] = useState('')
   const [limit, setLimit] = useState(PAGE)
   const search = useDeferredValue(text.trim())
-  const { data, error, refetch, isPlaceholderData } = useQuery(searchQuery(source, query, dimension, { limit, search, compare }))
-  const isSearchedHere = search !== '' && isTranslated(dimension)
-  const rows = isSearchedHere ? data?.rows.filter(({ value }) => matches(dimension, value, search)) : data?.rows
+  const { data, error, refetch, isPlaceholderData } = useQuery(breakdownQuery(source, query, dimension, { limit, search, compare }))
+  const rows = data?.rows
   const most = Math.max(1, ...(rows?.map((row) => amountOf(dimension, row)) ?? []))
-  const left = data && !isSearchedHere ? data.total - data.rows.length : 0
+  const left = data ? data.total - data.rows.length : 0
   return (
     <SheetBody>
       <Input value={text} onChange={(event) => setText(event.target.value)} placeholder="Search" aria-label={`Search ${DIMENSIONS[dimension].title.toLowerCase()}`} />

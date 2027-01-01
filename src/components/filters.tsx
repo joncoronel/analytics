@@ -9,11 +9,11 @@ import { ScrollArea } from '@/components/ui/cubby-ui/scroll-area/scroll-area'
 import { Skeleton } from '@/components/ui/cubby-ui/skeleton/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/cubby-ui/toggle-group'
 import { TransitionPanel, TransitionPanelView } from '@/components/ui/cubby-ui/transition-panel'
-import { DIMENSIONS, filterWords, isTranslated, matches, valueLabel } from '@/lib/dimensions'
+import { DIMENSIONS, filterWords, valueLabel } from '@/lib/dimensions'
 import { count } from '@/lib/format'
 import { POPUP } from '@/lib/popup'
 import { usePreload } from '@/lib/preload'
-import { searchQuery, type Source } from '@/lib/queries'
+import { breakdownQuery, type Source } from '@/lib/queries'
 import type { Filter, Query } from '@/server/query'
 import { LoadError } from './load-error'
 import { useReport } from './report-context'
@@ -22,7 +22,7 @@ const CHOICES = ['source', 'channel', 'page', 'entry', 'country', 'city', 'devic
 type Choice = (typeof CHOICES)[number]
 
 const valuesQuery = (source: Source, query: Query, choice: Choice, search = '') =>
-  searchQuery(source, query, choice, { limit: 50, search })
+  breakdownQuery(source, query, choice, { limit: 50, search })
 
 /** The filters that are on. Each says what it does, and goes away with a click. */
 export function FilterChips() {
@@ -129,7 +129,7 @@ function PickValue({ choice, searchRef, onBack, onDone }: PickValueProps) {
   const [text, setText] = useState('')
   const search = useDeferredValue(text.trim())
   const { data, error, refetch } = useQuery(valuesQuery(source, query, choice, search))
-  const rows = data?.rows.filter(({ value }) => !isTranslated(choice) || matches(choice, value, search))
+  const rows = data?.rows
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">

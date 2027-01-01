@@ -19,7 +19,7 @@ await getBreakdown({ data: { siteId, query, dimension: 'page', limit: 10 } })
 | Function | Gives |
 | --- | --- |
 | `getOverview` | The headline numbers, the chart's points, revenue per currency and notes. With `compare`, the same for the earlier period |
-| `getBreakdown` | One list: the values of a `dimension`, most visitors first. Has `search`, `limit` and `offset` |
+| `getBreakdown` | One list: the values of a `dimension`, most visitors first. Has `search`, `limit` and `offset`. Search finds values as they're kept and as the dashboard shows them: "DE" and "Germany" |
 | `getProperties` | The properties an event was sent with, and their values |
 | `getVitals` | Page speed: LCP, INP, CLS, FCP and TTFB |
 | `getLive` | Who's there now, page views in the last 30 minutes, and the newest events. Ask again every 5 to 10 seconds |
