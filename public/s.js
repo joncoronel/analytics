@@ -191,6 +191,9 @@
 
   let lastPath
   const view = () => {
+    // A page loaded ahead of time counts once it's really opened, also when it changes
+    // its own address before that.
+    if (document.prerendering) return
     if (location.pathname === lastPath) {
       if (page) page.height = 0
       return
@@ -242,7 +245,6 @@
   document.addEventListener('auxclick', clicked, true)
 
   window.stats = { track: (name, props, revenue) => void track(name, props, revenue) }
-  // A page loaded ahead of time counts once it's really opened.
-  if (document.prerendering) document.addEventListener('prerenderingchange', view, { once: true })
-  else view()
+  document.addEventListener('prerenderingchange', view, { once: true })
+  view()
 })()

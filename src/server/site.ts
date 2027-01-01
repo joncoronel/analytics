@@ -581,17 +581,18 @@ export class Site extends DurableObject {
       point.sessions += sums.sessions ?? 0
       point.pageviews += sums.pageviews ?? 0
     }
-    const totals: Totals = new Map()
-    await reports.eachDay(range, 'total', filters, undefined, (day, rows) => {
-      if (until === undefined || day !== range.to) addRows(totals, rows)
-      if (interval === 'hour') return
-      // A week or month that starts before the period is shown from the period's start.
-      const start = startOf(interval, day)
-      add(start < range.from ? range.from : start, rows[0])
-    })
-    if (until !== undefined) addRows(totals, reports.day(range.to, 'total', filters, until))
-
-    if (interval === 'hour') {
+    let totals: Totals = new Map()
+    if (interval !== 'hour') {
+      await reports.eachDay(range, 'total', filters, undefined, (day, rows) => {
+        if (until === undefined || day !== range.to) addRows(totals, rows)
+        // A week or month that starts before the period is shown from the period's start.
+        const start = startOf(interval, day)
+        add(start < range.from ? range.from : start, rows[0])
+      })
+      // The chart has the last day in full, so its part for the totals is read apart.
+      if (until !== undefined) addRows(totals, reports.day(range.to, 'total', filters, until))
+    } else {
+      totals = await reports.total(range, 'total', filters, until)
       const { timeZone } = this.#configured()
       await reports.eachDay(range, 'hour', filters, undefined, (day, rows) => {
         const { start, end } = dayBounds(day, timeZone)
