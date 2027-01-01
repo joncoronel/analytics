@@ -52,10 +52,11 @@ Turn on "Public status page" in the settings to show it to everyone at `/status/
 
 ## Deploy
 
-1. In Cloudflare Zero Trust, add an Access application for the address, with a policy for yourself. Make these paths public: `/s.js`, `/api/track`, `/api/share/*`, `/share/*`, `/api/status/*`, `/status/*`, `/assets/*` and `/icon.svg`.
-2. Put its team address and audience tag in `cloudflare.config.ts` (`ACCESS_TEAM`, `ACCESS_AUDIENCE`). Until then nobody gets in.
-3. For emails, set up a domain in Cloudflare Email Sending, and put an address on it in `EMAIL_FROM`.
-4. `pnpm run deploy`
+1. Put the dashboard's address in `domains` in `cloudflare.config.ts`. Its domain must be in the same Cloudflare account.
+2. In Cloudflare, under Zero Trust > Access controls > Applications, add a self-hosted application for that address, with a policy that allows only yourself. Under "Manage public paths", add: `/s.js`, `/api/track`, `/api/share/*`, `/share/*`, `/api/status/*`, `/status/*`, `/assets/*` and `/icon.svg`.
+3. Put its team address and audience tag in `cloudflare.config.ts` (`ACCESS_TEAM`, `ACCESS_AUDIENCE`). Until then nobody gets in.
+4. For emails, set up a domain in Cloudflare Email Sending, and put an address on it in `EMAIL_FROM`.
+5. `pnpm run deploy`
 
 Scripts and agents can use the API in `src/server/api.ts` with an Access service token.
 

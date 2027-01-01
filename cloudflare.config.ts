@@ -15,12 +15,12 @@ export default defineConfig({
     entrypoint,
     // The addresses of the dashboard and of status pages (README.md). Their domains must be in this
     // Cloudflare account.
-    // domains: ['stats.example.com', 'status.example.com'],
+    domains: ['stats.joncoronel.com'],
     env: {
       // The Cloudflare Access application in front of this Worker (src/server/access.ts).
       // Neither is a secret, but without both nobody gets in.
-      ACCESS_TEAM: text(''), // "https://<team>.cloudflareaccess.com"
-      ACCESS_AUDIENCE: text(''), // the application's audience tag (AUD)
+      ACCESS_TEAM: text('https://small-cell-4ca3.cloudflareaccess.com'),
+      ACCESS_AUDIENCE: text('fe46cde963dc794276c822044f214b1f3cbd3cc98f4830d2f09fd4f3ce281d26'), // its audience tag (AUD)
       // Sends reports and alerts. The domain must be set up in Cloudflare Email Sending.
       // Empty turns all email off.
       EMAIL_FROM: text(''), // "stats@example.com"
