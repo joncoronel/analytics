@@ -1,11 +1,15 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { DurableObject } from 'cloudflare:workers'
 import type { z } from 'zod'
+import { channelOf } from './channel'
+import { migrate } from './migrate'
 import type {
   Breakdown,
   BreakdownInput,
+  Filter,
   Interval,
   Live,
+  Metrics,
   Note,
   Overview,
   OverviewInput,
@@ -13,15 +17,28 @@ import type {
   PropertiesInput,
   PropertyBreakdown,
   Query,
+  ReportRequest,
   Vitals,
   VitalsInput,
 } from './query'
-import { Reports, SUMMARY_DIMENSIONS, toBreakdown, toMetrics, toVitals } from './reports'
+import { runReport, runSharedReport, type SharedReport } from './report'
+import {
+  PASSIVE_EVENTS,
+  Reports,
+  SUMMARY_DIMENSIONS,
+  SUMMARY_VERSION,
+  addRows,
+  toBreakdown,
+  toMetrics,
+  toVitals,
+  type Totals,
+} from './reports'
 import {
   HOUR,
   MINUTE,
   addDays,
   comparedRange,
+  countDays,
   dayBounds,
   daysBetween,
   defaultInterval,
@@ -33,10 +50,16 @@ import {
   type DateString,
 } from './time'
 
+/** Reports that may wait for each other, over all share links of a site. */
+const MAX_WAITING = 50
+
 const SESSION_TIMEOUT = 30 * MINUTE
 const LIVE_WINDOW = 5 * MINUTE
 /** Days are summarized from 3 at night, when visits that ran past midnight are over. */
 const SUMMARY_HOUR = 3
+/** Per run of the jobs, which come every 5 minutes. */
+const SUMMARIES_AT_ONCE = 10
+type Summarized = { version: number; until: DateString }
 
 /** Who sent it. Only ever hashed: neither is stored. */
 export type Sender = { originHost: string; ip: string; userAgent: string }
@@ -51,8 +74,9 @@ export type Hit = Sender & {
   props: string | null
   revenue: number | null
   currency: string | null
+  /** From the address of the page, such as utm_source. */
   source: string | null
-  channel: string
+  /** The host of the page before. */
   referrer: string | null
   medium: string | null
   campaign: string | null
@@ -82,8 +106,57 @@ export type SiteStatus = {
   databaseBytes: number
 }
 
-/** Sent by the script itself: they say nothing about what the visitor did. */
-const PASSIVE_EVENTS = new Set(['pageview', '404'])
+const SCHEMA = [
+  `CREATE TABLE sessions (
+     id INTEGER PRIMARY KEY,
+     visitor TEXT NOT NULL,
+     last INTEGER NOT NULL,
+     pageviews INTEGER NOT NULL,
+     -- Events that show the visitor did something
+     events INTEGER NOT NULL,
+     entry_path TEXT NOT NULL,
+     exit_path TEXT NOT NULL,
+     source TEXT,
+     channel TEXT NOT NULL,
+     referrer TEXT,
+     medium TEXT,
+     campaign TEXT,
+     term TEXT,
+     content TEXT,
+     country TEXT,
+     region TEXT,
+     city TEXT,
+     browser TEXT NOT NULL,
+     os TEXT NOT NULL,
+     device TEXT NOT NULL
+   );
+   CREATE INDEX sessions_visitor ON sessions (visitor);
+   CREATE TABLE events (
+     id INTEGER PRIMARY KEY,
+     session INTEGER NOT NULL,
+     name TEXT NOT NULL,
+     path TEXT NOT NULL,
+     props TEXT,
+     revenue REAL,
+     currency TEXT,
+     -- Of page views: ms in view, how far down in %, and web vitals as JSON
+     engaged INTEGER,
+     scroll INTEGER,
+     vitals TEXT
+   );
+   -- Days that are over, added up (src/server/reports.ts). Rows are JSON.
+   CREATE TABLE summaries (
+     dimension TEXT NOT NULL,
+     day TEXT NOT NULL,
+     rows TEXT NOT NULL,
+     PRIMARY KEY (dimension, day)
+   ) WITHOUT ROWID;
+   CREATE TABLE notes (
+     id INTEGER PRIMARY KEY,
+     date TEXT NOT NULL,
+     text TEXT NOT NULL
+   );`,
+]
 
 /**
  * All data of one site, in its own SQLite database.
@@ -97,70 +170,24 @@ export class Site extends DurableObject {
   #lastId = 0
   /** Recently seen event ids. In memory: a resend follows within seconds. */
   #seen = new Set<string>()
+  #shared: Promise<unknown> = Promise.resolve()
+  #waiting = 0
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     this.#config = ctx.storage.kv.get<SiteConfig>('config')
+    if (!this.#config) return
+    migrate(ctx.storage, SCHEMA)
+    const summarized = ctx.storage.kv.get<Summarized>('summarized')
+    if (summarized && summarized.version !== SUMMARY_VERSION) this.#forgetSummaries()
   }
 
   /** Until this is called the object stores nothing, so made-up site ids are free. */
   configure(config: SiteConfig) {
-    const sql = this.ctx.storage.sql
-    sql.exec(`
-      CREATE TABLE IF NOT EXISTS sessions (
-        id INTEGER PRIMARY KEY,
-        visitor TEXT NOT NULL,
-        last INTEGER NOT NULL,
-        pageviews INTEGER NOT NULL,
-        -- Events that show the visitor did something
-        events INTEGER NOT NULL,
-        entry_path TEXT NOT NULL,
-        exit_path TEXT NOT NULL,
-        source TEXT,
-        channel TEXT NOT NULL,
-        referrer TEXT,
-        medium TEXT,
-        campaign TEXT,
-        term TEXT,
-        content TEXT,
-        country TEXT,
-        region TEXT,
-        city TEXT,
-        browser TEXT NOT NULL,
-        os TEXT NOT NULL,
-        device TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS sessions_visitor ON sessions (visitor);
-      CREATE TABLE IF NOT EXISTS events (
-        id INTEGER PRIMARY KEY,
-        session INTEGER NOT NULL,
-        name TEXT NOT NULL,
-        path TEXT NOT NULL,
-        props TEXT,
-        revenue REAL,
-        currency TEXT,
-        -- Of page views: ms in view, how far down in %, and web vitals as JSON
-        engaged INTEGER,
-        scroll INTEGER,
-        vitals TEXT
-      );
-      -- Days that are over, added up (src/server/reports.ts). Rows are JSON.
-      CREATE TABLE IF NOT EXISTS summaries (
-        dimension TEXT NOT NULL,
-        day TEXT NOT NULL,
-        rows TEXT NOT NULL,
-        PRIMARY KEY (dimension, day)
-      ) WITHOUT ROWID;
-      CREATE TABLE IF NOT EXISTS notes (
-        id INTEGER PRIMARY KEY,
-        date TEXT NOT NULL,
-        text TEXT NOT NULL
-      );
-    `)
+    migrate(this.ctx.storage, SCHEMA)
     if (this.#config && this.#config.timeZone !== config.timeZone) {
       // Days now start at another moment, so they are added up again.
-      sql.exec('DELETE FROM summaries')
-      this.ctx.storage.kv.delete('summarized')
+      this.#forgetSummaries()
     }
     this.ctx.storage.kv.put('config', config)
     this.#config = config
@@ -177,7 +204,7 @@ export class Site extends DurableObject {
 
   /** The id of the event, or null when the site is unknown or the event is from elsewhere. */
   track(hit: Hit): number | null {
-    if (!this.#accepts(hit)) return null
+    if (!this.#owns(hit.originHost)) return null
     if (hit.id) {
       if (this.#seen.has(hit.id)) return 0
       if (this.#seen.size >= 10_000) this.#seen.clear()
@@ -199,7 +226,10 @@ export class Site extends DurableObject {
       .at(0)
 
     const pageviews = Number(hit.name === 'pageview')
-    const events = Number(!PASSIVE_EVENTS.has(hit.name))
+    const events = Number(!PASSIVE_EVENTS.includes(hit.name))
+    // Coming from another page of the site isn't a source.
+    const referrer = hit.referrer && this.#owns(hit.referrer) ? null : hit.referrer
+    const source = hit.source ?? referrer
     const eventId = this.#nextId(now)
     const sessionId = open?.id ?? eventId
 
@@ -223,9 +253,9 @@ export class Site extends DurableObject {
           events,
           entry_path: hit.path,
           exit_path: hit.path,
-          source: hit.source,
-          channel: hit.channel,
-          referrer: hit.referrer,
+          source,
+          channel: channelOf(source, hit.medium),
+          referrer,
           medium: hit.medium,
           campaign: hit.campaign,
           term: hit.term,
@@ -253,7 +283,7 @@ export class Site extends DurableObject {
 
   /** Adds what was measured to a page view. Sent more than once, each time with the totals. */
   engage(engagement: Engagement): boolean {
-    if (!this.#accepts(engagement)) return false
+    if (!this.#owns(engagement.originHost)) return false
     const now = Date.now()
     const sql = this.ctx.storage.sql
     const view = sql
@@ -269,8 +299,9 @@ export class Site extends DurableObject {
 
     this.ctx.storage.transactionSync(() => {
       sql.exec(
-        `UPDATE events SET engaged = MAX(COALESCE(engaged, 0), ?),
-           scroll = MAX(COALESCE(scroll, 0), ?), vitals = COALESCE(?, vitals) WHERE id = ?`,
+        // The message with the most time is the newest, whatever order they arrive in.
+        `UPDATE events SET engaged = ?1, scroll = ?2, vitals = COALESCE(?3, vitals)
+         WHERE id = ?4 AND COALESCE(engaged, 0) <= ?1`,
         engagement.engagedMs,
         engagement.scroll,
         engagement.vitals,
@@ -285,6 +316,25 @@ export class Site extends DurableObject {
 
   // Reports
 
+  report(request: ReportRequest) {
+    return runReport(this, request)
+  }
+
+  /** One at a time: anyone with a link can ask, and tracking shouldn't suffer from it. */
+  async sharedReport(request: ReportRequest, always: Filter[]): Promise<SharedReport> {
+    if (this.#waiting >= MAX_WAITING) {
+      return { ok: false, status: 429, error: 'Too busy. Try again in a moment' }
+    }
+    this.#waiting++
+    const result = this.#shared.then(() => runSharedReport(this, request, always))
+    this.#shared = result.catch(() => {}).then(() => void this.#waiting--)
+    return result
+  }
+
+  dayCount(query: Query) {
+    return countDays(this.#range(query))
+  }
+
   async overview({
     query,
     compare,
@@ -293,16 +343,12 @@ export class Site extends DurableObject {
     const range = this.#range(query)
     const interval = wanted ?? defaultInterval(range)
     const reports = this.#reports()
-    const totals = async (range: DateRange, until?: number) =>
-      toMetrics((await reports.total(range, 'total', query.filters, until)).get(''))
-
     const previous = compare && comparedRange(range, compare)
     const currencies = await reports.total(range, 'currency', query.filters)
     return {
       ...range,
       interval,
-      totals: await totals(range),
-      series: await this.#series(reports, range, interval, query),
+      ...(await this.#numbers(reports, range, interval, query.filters)),
       revenue: [...currencies]
         .map(([currency, sums]) => ({
           currency,
@@ -313,8 +359,13 @@ export class Site extends DurableObject {
       notes: this.notes(range),
       previous: previous && {
         ...previous,
-        totals: await totals(previous, this.#untilNow(range)),
-        series: await this.#series(reports, previous, interval, query),
+        ...(await this.#numbers(
+          reports,
+          previous,
+          interval,
+          query.filters,
+          this.#untilNow(range),
+        )),
       },
     }
   }
@@ -402,13 +453,11 @@ export class Site extends DurableObject {
     const { timeZone } = this.#configured()
     return this.ctx.storage.sql
       .exec<Record<(typeof EXPORT_COLUMNS)[number], string | number | null>>(
-        `SELECT e.id, e.session, s.visitor, e.name, e.path, e.props, e.revenue, e.currency,
-           e.engaged, e.scroll, s.source, s.channel, s.referrer, s.medium, s.campaign, s.term,
-           s.content, s.country, s.region, s.city, s.browser, s.os, s.device
+        // Both tables have an id. The other names are in one of them.
+        `SELECT e.id, ${EXPORT_COLUMNS.slice(1).join(', ')}
          FROM events e JOIN sessions s ON s.id = e.session
-         WHERE e.id > ? AND e.id >= ? AND e.id < ? ORDER BY e.id LIMIT ?`,
-        after,
-        dayBounds(range.from, timeZone).start * 1000,
+         WHERE e.id >= ? AND e.id < ? ORDER BY e.id LIMIT ?`,
+        Math.max(after + 1, dayBounds(range.from, timeZone).start * 1000),
         dayBounds(range.to, timeZone).end * 1000,
         limit,
       )
@@ -439,17 +488,19 @@ export class Site extends DurableObject {
   }
 
   /**
-   * Adds up the days that are over and weren't yet, at most `limit`. Called every few
+   * Adds up the days that are over and weren't yet, some at a time. Called every few
    * minutes (src/server/jobs.ts). Until then reports read those days in full.
    */
-  async summarize(limit = 10): Promise<number> {
+  async summarize(): Promise<number> {
     const { timeZone } = this.#configured()
     const now = Date.now()
+    // Also without visitors, so yesterday's salts don't stay longer than they should.
+    this.#salts(now)
     const today = localDate(now, timeZone)
     const last = addDays(today, localTime(now, timeZone).hour >= SUMMARY_HOUR ? -1 : -2)
-    const done = this.ctx.storage.kv.get<DateString>('summarized')
+    const done = this.ctx.storage.kv.get<Summarized>('summarized')?.until
     const from = done ? addDays(done, 1) : this.#firstDay()
-    const days = daysBetween({ from, to: last }).slice(0, limit)
+    const days = daysBetween({ from, to: last }).slice(0, SUMMARIES_AT_ONCE)
     const reports = this.#reports()
     for (const day of days) {
       for (const dimension of SUMMARY_DIMENSIONS) {
@@ -463,7 +514,7 @@ export class Site extends DurableObject {
         // Another time zone was set, or the site was deleted, while this waited.
         if (this.#config?.timeZone !== timeZone) return 0
       }
-      this.ctx.storage.kv.put('summarized', day)
+      this.ctx.storage.kv.put<Summarized>('summarized', { version: SUMMARY_VERSION, until: day })
     }
     return days.length
   }
@@ -475,13 +526,21 @@ export class Site extends DurableObject {
     return this.#config
   }
 
-  #accepts({ originHost }: Sender) {
+  /** Whether a host is the site's domain, or under it. */
+  #owns(host: string) {
     const domain = this.#config?.domain
-    return !!domain && (originHost === domain || originHost.endsWith(`.${domain}`))
+    return !!domain && (host === domain || host.endsWith(`.${domain}`))
+  }
+
+  #forgetSummaries() {
+    this.ctx.storage.sql.exec('DELETE FROM summaries')
+    this.ctx.storage.kv.delete('summarized')
   }
 
   #reports() {
-    return new Reports(this.ctx.storage.sql, this.#configured().timeZone)
+    const { timeZone } = this.#configured()
+    const known = { from: this.#firstDay(), to: localDate(Date.now(), timeZone) }
+    return new Reports(this.ctx.storage.sql, timeZone, known)
   }
 
   #firstDay(): DateString {
@@ -494,10 +553,7 @@ export class Site extends DurableObject {
 
   #range(query: Query): DateRange {
     const today = localDate(Date.now(), this.#configured().timeZone)
-    const range = resolvePeriod(query.period, today, this.#firstDay())
-    // Ten years is plenty, and keeps a typing mistake from looking at 2,000 years of days.
-    if (daysBetween(range).length > 3660) throw new Error('The period is too long')
-    return range
+    return resolvePeriod(query.period, today, this.#firstDay())
   }
 
   /** For a period that ends today: how far today is, in ms. */
@@ -509,43 +565,44 @@ export class Site extends DurableObject {
       : undefined
   }
 
-  async #series(
+  /** The chart's points, and the totals. Only the totals stop at `until` on the last day. */
+  async #numbers(
     reports: Reports,
     range: DateRange,
     interval: Interval,
-    query: Query,
-  ): Promise<Point[]> {
+    filters: Filter[],
+    until?: number,
+  ): Promise<{ totals: Metrics; series: Point[] }> {
     const points = new Map<string, Point>()
-    const point = (time: string) => {
-      const found = points.get(time) ?? { time, visitors: 0, sessions: 0, pageviews: 0 }
-      points.set(time, found)
-      return found
-    }
-    const add = (point: Point, sums: { [K in keyof Omit<Point, 'time'>]?: number | null }) => {
+    const add = (time: string, sums: { [K in keyof Omit<Point, 'time'>]?: number | null } = {}) => {
+      const point = points.get(time) ?? { time, visitors: 0, sessions: 0, pageviews: 0 }
+      points.set(time, point)
       point.visitors += sums.visitors ?? 0
       point.sessions += sums.sessions ?? 0
       point.pageviews += sums.pageviews ?? 0
     }
+    const totals: Totals = new Map()
+    await reports.eachDay(range, 'total', filters, undefined, (day, rows) => {
+      if (until === undefined || day !== range.to) addRows(totals, rows)
+      if (interval === 'hour') return
+      // A week or month that starts before the period is shown from the period's start.
+      const start = startOf(interval, day)
+      add(start < range.from ? range.from : start, rows[0])
+    })
+    if (until !== undefined) addRows(totals, reports.day(range.to, 'total', filters, until))
 
     if (interval === 'hour') {
       const { timeZone } = this.#configured()
-      await reports.eachDay(range, 'hour', query.filters, undefined, (day, rows) => {
+      await reports.eachDay(range, 'hour', filters, undefined, (day, rows) => {
         const { start, end } = dayBounds(day, timeZone)
         const hours = new Map(rows.map((row) => [Number(row.value), row]))
         for (let hour = 0; start + hour * HOUR < end; hour++) {
           const time = localTime(start + hour * HOUR, timeZone)
-          const label = time.toString({ timeZoneName: 'never', smallestUnit: 'minute' })
-          add(point(label), hours.get(hour) ?? {})
+          add(time.toString({ timeZoneName: 'never', smallestUnit: 'minute' }), hours.get(hour))
         }
       })
-    } else {
-      await reports.eachDay(range, 'total', query.filters, undefined, (day, rows) => {
-        // A week or month that starts before the period is shown from the period's start.
-        const start = startOf(interval, day)
-        add(point(start < range.from ? range.from : start), rows[0] ?? {})
-      })
     }
-    return [...points.values()]
+    return { totals: toMetrics(totals.get('')), series: [...points.values()] }
   }
 
   #liveVisitors(now: number) {
@@ -571,9 +628,15 @@ export class Site extends DurableObject {
   /**
    * The sender's hash today, and the one from yesterday. It changes at midnight in the
    * site's time zone, so nobody can be followed for longer than a day. Yesterday's is
-   * there for visits that run past midnight. Older salts are gone for good.
+   * there for visits that run past midnight. Older ones are overwritten. Cloudflare can
+   * put a database back to any moment in the last 30 days, so after those they're gone.
    */
   #visitors(sender: Sender, now: number): [string, string] {
+    const { current, previous } = this.#salts(now)
+    return [hashVisitor(current, sender), hashVisitor(previous, sender)]
+  }
+
+  #salts(now: number) {
     const day = localDate(now, this.#configured().timeZone)
     let salts = this.ctx.storage.kv.get<{ day: string; current: string; previous: string }>('salts')
     if (salts?.day !== day) {
@@ -585,7 +648,7 @@ export class Site extends DurableObject {
       }
       this.ctx.storage.kv.put('salts', salts)
     }
-    return [hashVisitor(salts.current, sender), hashVisitor(salts.previous, sender)]
+    return salts
   }
 }
 

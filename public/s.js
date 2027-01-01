@@ -11,7 +11,8 @@
 ;(() => {
   const script = document.currentScript
   const site = script?.dataset.site
-  if (!site || window.stats || navigator.webdriver) return
+  // Checked by its function: an element with id="stats" is window.stats too.
+  if (!site || typeof window.stats?.track === 'function' || navigator.webdriver) return
 
   const OFF = 'stats-off'
   try {
@@ -30,17 +31,17 @@
 
   // Sent as plain text, which spares a CORS preflight for every visitor. `keepalive`
   // lets it finish when the page closes. The id makes a second try count once.
-  const send = (message, retry) =>
-    fetch(url, {
-      method: 'POST',
-      body: JSON.stringify(message),
-      keepalive: true,
-      credentials: 'omit',
-    }).catch(
-      () =>
-        retry &&
-        new Promise((resolve) => setTimeout(resolve, 2000)).then(() => send(message, false)),
-    )
+  // Never throws, whatever it's given: it runs inside the site's own code.
+  const send = async (message, retry) => {
+    try {
+      const body = JSON.stringify(message)
+      return await fetch(url, { method: 'POST', body, keepalive: true, credentials: 'omit' })
+    } catch {
+      if (!retry) return
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      return send(message, false)
+    }
+  }
 
   const track = (name, props, revenue) =>
     send(
@@ -58,11 +59,10 @@
 
   // Time and scrolling on the open page. Time counts only while the page is in view.
 
-  const vitals = {}
   let page
 
   const openPage = (isFirst) => {
-    const opened = { engaged: 0, sent: -1, scroll: 0, since: 0, isFirst }
+    const opened = { engaged: 0, sent: -1, deepest: 0, height: 0, since: 0, isFirst }
     opened.id = track('pageview')
       .then((response) => (response?.status === 200 ? response.json() : null))
       .then((answer) => answer?.view)
@@ -79,20 +79,20 @@
     page.engaged += performance.now() - page.since
     page.since = 0
   }
+  // In pixels. The page may still be empty, so how much of it that is comes later.
   const measureScroll = () => {
-    if (!page) return
-    const height = document.documentElement.scrollHeight
-    const seen = height ? ((scrollY + innerHeight) / height) * 100 : 0
-    page.scroll = Math.max(page.scroll, Math.min(100, seen))
+    if (page && !page.height) page.deepest = Math.max(page.deepest, scrollY + innerHeight)
   }
+  const pageHeight = () => document.documentElement.scrollHeight
   /** Sends the totals so far, so it can be repeated. Skipped when under a second was added. */
   const report = () => {
     if (!page) return
     pause()
-    const { id, engaged, scroll, sent, isFirst } = page
+    const { id, engaged, sent, deepest, height, isFirst } = page
     if (engaged - sent < 1000) return
     page.sent = engaged
-    const message = { engaged, scroll, vitals: isFirst ? { ...vitals } : undefined }
+    const scroll = Math.min(100, (deepest / (height || pageHeight() || 1)) * 100)
+    const message = { engaged, scroll, vitals: isFirst ? vitals() : undefined }
     id.then((view) => view && send({ view, ...message }, true))
   }
 
@@ -117,16 +117,34 @@
     }
   }
   const navigation = performance.getEntriesByType('navigation')[0]
-  // A page loaded ahead of time was waiting before the visitor came.
-  const start = navigation?.activationStart ?? 0
-  if (navigation) vitals.ttfb = Math.max(0, navigation.responseStart - start)
+  // A page loaded ahead of time was waiting before the visitor came. Read when it's
+  // needed, as it's only known once the page is opened.
+  const openedAt = () => navigation?.activationStart ?? 0
+
+  // A page in the background isn't painted until it's looked at, which says nothing
+  // about its speed. So paints count only until the page was first hidden.
+  let hiddenAt = Infinity
+  if (!document.prerendering) {
+    const past = performance
+      .getEntriesByType('visibility-state')
+      .find((entry) => entry.name === 'hidden' && entry.startTime >= openedAt())
+    if (past) hiddenAt = past.startTime
+    else if (document.visibilityState === 'hidden') hiddenAt = 0
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') hiddenAt = Math.min(hiddenAt, performance.now())
+  })
+
+  const paints = {}
   observe('paint', (entry) => {
-    if (entry.name === 'first-contentful-paint') vitals.fcp = Math.max(0, entry.startTime - start)
+    if (entry.name === 'first-contentful-paint') paints.fcp = entry.startTime
   })
   observe('largest-contentful-paint', (entry) => {
-    vitals.lcp = Math.max(0, entry.startTime - start)
+    if (entry.startTime < hiddenAt) paints.lcp = entry.startTime
   })
+
   // Layout shifts close together are one: at most 1 s apart, and 5 s in all.
+  let cls = window.PerformanceObserver?.supportedEntryTypes?.includes('layout-shift') ? 0 : undefined
   let shift = { sum: 0, first: 0, last: 0 }
   observe('layout-shift', (entry) => {
     if (entry.hadRecentInput) return
@@ -136,24 +154,47 @@
       first: isSame ? shift.first : entry.startTime,
       last: entry.startTime,
     }
-    vitals.cls = Math.max(vitals.cls ?? 0, shift.sum)
+    cls = Math.max(cls, shift.sum)
   })
-  if ('PerformanceObserver' in window && PerformanceObserver.supportedEntryTypes?.includes('layout-shift')) {
-    vitals.cls = 0
+
+  // The 10 slowest interactions. One of every 50 is left out, as Google does, so a
+  // single hiccup on a page with much to click isn't its speed.
+  const interactions = new Map()
+  const interacted = ({ interactionId, duration }) => {
+    if (!interactionId) return
+    interactions.set(interactionId, Math.max(interactions.get(interactionId) ?? 0, duration))
+    if (interactions.size <= 10) return
+    const [fastest] = [...interactions].sort((a, b) => a[1] - b[1])[0]
+    interactions.delete(fastest)
   }
-  observe(
-    'event',
-    (entry) => {
-      if (entry.interactionId) vitals.inp = Math.max(vitals.inp ?? 0, entry.duration)
-    },
-    { durationThreshold: 40 },
-  )
+  observe('event', interacted, { durationThreshold: 40 })
+  // Also when it was faster than that, so quick pages have a number too.
+  observe('first-input', interacted)
+  const inp = () => {
+    const slowest = [...interactions.values()].sort((a, b) => b - a)
+    const skip = Math.floor((performance.interactionCount ?? 0) / 50)
+    return slowest[Math.min(skip, slowest.length - 1)]
+  }
+
+  const sinceOpened = (time) => (time === undefined ? undefined : Math.max(0, time - openedAt()))
+  const vitals = () => {
+    return {
+      ttfb: sinceOpened(navigation?.responseStart),
+      fcp: paints.fcp < hiddenAt ? sinceOpened(paints.fcp) : undefined,
+      lcp: sinceOpened(paints.lcp),
+      cls,
+      inp: inp(),
+    }
+  }
 
   // Page views.
 
   let lastPath
   const view = () => {
-    if (location.pathname === lastPath) return
+    if (location.pathname === lastPath) {
+      if (page) page.height = 0
+      return
+    }
     const isFirst = lastPath === undefined
     lastPath = location.pathname
     report()
@@ -165,6 +206,8 @@
   // right after a navigation into one page view.
   let timer
   const navigated = () => {
+    // The old page is still there now, and its height tells how far down people got.
+    if (page) page.height ||= pageHeight()
     clearTimeout(timer)
     timer = setTimeout(view, 50)
   }

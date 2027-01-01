@@ -1,5 +1,6 @@
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import { DurableObject, exports } from 'cloudflare:workers'
+import { migrate } from './migrate'
 import type { Filter } from './query'
 import { SiteSettings, type Share, type ShareInput, type SiteInfo } from './settings'
 import { MINUTE } from './time'
@@ -24,30 +25,34 @@ type ShareRow = {
   created: number
 }
 
+const SCHEMA = [
+  `CREATE TABLE sites (
+     id TEXT PRIMARY KEY,
+     created INTEGER NOT NULL,
+     -- SiteSettings, as JSON
+     settings TEXT NOT NULL
+   );
+   CREATE TABLE shares (
+     token TEXT PRIMARY KEY,
+     site TEXT NOT NULL,
+     name TEXT NOT NULL,
+     filters TEXT NOT NULL,
+     password TEXT,
+     expires INTEGER,
+     created INTEGER NOT NULL
+   );`,
+]
+
 /** The sites, their settings and their share links. There is one of these, named "main". */
 export class Registry extends DurableObject {
   /** Wrong passwords per share link, since a moment. In memory is enough. */
   #attempts = new Map<string, { count: number; since: number }>()
+  /** The change to a site that is under way. */
+  #change: Promise<unknown> = Promise.resolve()
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
-    ctx.storage.sql.exec(`
-      CREATE TABLE IF NOT EXISTS sites (
-        id TEXT PRIMARY KEY,
-        created INTEGER NOT NULL,
-        -- SiteSettings, as JSON
-        settings TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS shares (
-        token TEXT PRIMARY KEY,
-        site TEXT NOT NULL,
-        name TEXT NOT NULL,
-        filters TEXT NOT NULL,
-        password TEXT,
-        expires INTEGER,
-        created INTEGER NOT NULL
-      );
-    `)
+    migrate(ctx.storage, SCHEMA)
   }
 
   list(): SiteInfo[] {
@@ -79,7 +84,18 @@ export class Registry extends DurableObject {
     return { id, created, ...settings }
   }
 
-  async update(id: string, changes: Partial<SiteSettings>): Promise<SiteInfo | null> {
+  /** One at a time: each waits for the site, and would otherwise undo another. */
+  #inTurn<T>(change: () => Promise<T>): Promise<T> {
+    const result = this.#change.then(change)
+    this.#change = result.catch(() => {})
+    return result
+  }
+
+  update(id: string, changes: Partial<SiteSettings>): Promise<SiteInfo | null> {
+    return this.#inTurn(() => this.#update(id, changes))
+  }
+
+  async #update(id: string, changes: Partial<SiteSettings>): Promise<SiteInfo | null> {
     const site = this.get(id)
     if (!site) return null
     const { id: _, created, ...current } = site
@@ -97,13 +113,15 @@ export class Registry extends DurableObject {
   }
 
   /** Deletes the site with everything that was ever counted. */
-  async remove(id: string): Promise<boolean> {
-    if (!this.get(id)) return false
-    await exports.Site.getByName(id).erase()
-    this.ctx.storage.sql.exec('DELETE FROM shares WHERE site = ?', id)
-    this.ctx.storage.sql.exec('DELETE FROM sites WHERE id = ?', id)
-    this.ctx.storage.kv.delete(`jobs:${id}`)
-    return true
+  remove(id: string): Promise<boolean> {
+    return this.#inTurn(async () => {
+      if (!this.get(id)) return false
+      await exports.Site.getByName(id).erase()
+      this.ctx.storage.sql.exec('DELETE FROM shares WHERE site = ?', id)
+      this.ctx.storage.sql.exec('DELETE FROM sites WHERE id = ?', id)
+      this.ctx.storage.kv.delete(`jobs:${id}`)
+      return true
+    })
   }
 
   // Share links
@@ -138,7 +156,7 @@ export class Registry extends DurableObject {
     this.ctx.storage.sql.exec('DELETE FROM shares WHERE token = ?', token)
   }
 
-  /** `pass` is what #unlock gave. Null when the link doesn't exist, or not anymore. */
+  /** `pass` is what unlockShare gave. Null when the link doesn't exist, or not anymore. */
   openShare(token: string, pass: string | null): { share: Share; isOpen: boolean } | null {
     const row = this.#share(token)
     if (!row) return null
@@ -174,13 +192,9 @@ export class Registry extends DurableObject {
       .at(0)
   }
 
+  /** Can't be guessed: the stored password is a hash with a random salt. */
   #pass(row: ShareRow) {
-    let key = this.ctx.storage.kv.get<string>('share-key')
-    if (!key) {
-      key = randomBytes(32).toString('hex')
-      this.ctx.storage.kv.put('share-key', key)
-    }
-    return createHmac('sha256', key).update(`${row.token}:${row.password}`).digest('hex')
+    return createHash('sha256').update(`${row.token}:${row.password}`).digest('hex')
   }
 
   // Jobs

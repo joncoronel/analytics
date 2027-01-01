@@ -10,9 +10,7 @@ export const IPHONE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
 /** A Tuesday. */
 export const NOON = Date.UTC(2026, 11, 15, 12)
-export const MINUTE = 60_000
-export const HOUR = 60 * MINUTE
-export const DAY = 24 * HOUR
+export { DAY, HOUR, MINUTE } from '../src/server/time'
 
 export const setTime = (now: number) => vi.useFakeTimers({ toFake: ['Date'], now })
 
@@ -42,10 +40,12 @@ export async function admin(path: string, init: RequestInit = {}) {
 }
 
 /** Answers what the Worker fetches. Sites are up unless told otherwise. */
-export function stubFetch(site: () => Response | Promise<Response> = () => new Response('ok')) {
+export function stubFetch(
+  site: (url: string) => Response | Promise<Response> = () => new Response('ok'),
+) {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const url = input instanceof Request ? input.url : String(input)
-    return url === 'https://team.test/cdn-cgi/access/certs' ? Response.json({ keys: [jwk] }) : site()
+    return url === 'https://team.test/cdn-cgi/access/certs' ? Response.json({ keys: [jwk] }) : site(url)
   })
 }
 

@@ -1,3 +1,4 @@
+import { evictDurableObject, runInDurableObject } from 'cloudflare:test'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Breakdown, Live } from '../src/server/query'
 import type { SiteInfo } from '../src/server/settings'
@@ -114,6 +115,8 @@ describe('periods', () => {
     expect((await ask('tomorrow')).status).toBe(400)
     expect((await ask({ from: '2026-12-02', to: '2026-12-01' })).status).toBe(400)
     expect((await ask({ from: '2026-02-30', to: '2026-03-01' })).status).toBe(400)
+    expect((await ask({ from: '0001-01-01', to: '9999-12-31' })).status).toBe(400)
+    expect((await ask({ from: '2020-01-01', to: '2029-12-31' })).status).toBe(200)
   })
 })
 
@@ -147,6 +150,11 @@ describe('filters', () => {
     [{ dimension: 'source', values: ["x' OR 1=1 --"] }, 0],
   ])('%j keeps %i', async (filter, expected) => {
     expect(await visitors(filter)).toBe(expected)
+  })
+
+  it('on a property need its name', async () => {
+    const query = { filters: [{ dimension: 'property', operator: 'is_not', values: ['x'] }] }
+    await expect(overview(site, query)).rejects.toThrow('400')
   })
 
   it('must all hold, and keep whole visits', async () => {
@@ -217,6 +225,20 @@ describe('summaries', () => {
     expect(await siteOf(site).summarize()).toBe(4)
     expect(await days()).toEqual(['2026-12-14'])
   })
+})
+
+it('adds up every day again when the way it is done changes', async () => {
+  await track(site)
+  setTime(NOON + 2 * DAY)
+  expect(await siteOf(site).summarize()).toBe(2)
+  await runInDurableObject(siteOf(site), (_, { storage }) => {
+    storage.sql.exec("UPDATE summaries SET rows = '[]'")
+    storage.kv.put('summarized', { version: 0, until: '2026-12-16' })
+  })
+  expect((await overview(site)).totals.visitors).toBe(0)
+  await evictDurableObject(siteOf(site))
+  expect((await overview(site)).totals.visitors).toBe(1)
+  expect(await siteOf(site).summarize()).toBe(2)
 })
 
 it('shows who is there now', async () => {

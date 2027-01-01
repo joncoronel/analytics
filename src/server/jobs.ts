@@ -8,27 +8,37 @@ import { DAY, HOUR, addDays, localTime } from './time'
 
 const REPORT_HOUR = 8
 
+/**
+ * A Worker can wait for 6 answers at once, and the rest queue. With more sites at a time,
+ * the uptime check would take waiting in that queue for a site that is down.
+ */
+const SITES_AT_ONCE = 5
+
 /** Runs every 5 minutes (cloudflare.config.ts). One site's trouble doesn't stop the others. */
 export async function runJobs(now: number) {
   const registry = exports.Registry.getByName('main')
   const sites = await registry.list()
-  await Promise.all(
-    sites.map(async (site) => {
-      const before = await registry.jobState(site.id)
-      const state = { ...before }
-      for (const job of [summarize, alerts, uptime, reports]) {
-        try {
-          await job(site, state, now)
-        } catch (error) {
-          // What failed isn't noted as done, so the next run tries again.
-          console.error(`Job ${job.name} failed for site ${site.id}`, error)
-        }
-      }
-      if (JSON.stringify(state) !== JSON.stringify(before)) {
-        await registry.saveJobState(site.id, state)
-      }
-    }),
-  )
+  const next = async () => {
+    for (let site = sites.shift(); site; site = sites.shift()) await runSite(site, now)
+  }
+  await Promise.all(Array.from({ length: SITES_AT_ONCE }, next))
+}
+
+async function runSite(site: SiteInfo, now: number) {
+  const registry = exports.Registry.getByName('main')
+  const before = await registry.jobState(site.id)
+  const state = { ...before }
+  for (const job of [summarize, alerts, uptime, reports]) {
+    try {
+      await job(site, state, now)
+    } catch (error) {
+      // What failed isn't noted as done, so the next run tries again.
+      console.error(`Job ${job.name} failed for site ${site.id}`, error)
+    }
+  }
+  if (JSON.stringify(state) !== JSON.stringify(before)) {
+    await registry.saveJobState(site.id, state)
+  }
 }
 
 async function summarize(site: SiteInfo) {
@@ -61,17 +71,9 @@ async function alerts(site: SiteInfo, state: JobState, now: number) {
 /** Down after two failures in a row, so one hiccup wakes nobody. */
 async function uptime(site: SiteInfo, state: JobState) {
   if (!site.uptimeAlert) return
-  const problem = await fetch(`https://${site.domain}/`, {
-    headers: { 'user-agent': 'Analytics uptime check' },
-    signal: AbortSignal.timeout(10_000),
-  }).then(
-    async (response) => {
-      await response.body?.cancel()
-      return response.status >= 500 ? `It answered with an error: ${response.status}.` : null
-    },
-    () => 'It gave no answer within 10 seconds.',
-  )
-  if (problem) {
+  // The domain is saved without www, and some sites only answer with it.
+  const problem = await check(site.domain)
+  if (problem && (await check(`www.${site.domain}`))) {
     state.failures = (state.failures ?? 0) + 1
     if (state.failures >= 2 && !state.isDown) {
       const lines = [`https://${site.domain} seems to be down. ${problem}`]
@@ -84,6 +86,20 @@ async function uptime(site: SiteInfo, state: JobState) {
   }
   state.failures = 0
   state.isDown = false
+}
+
+/** What's wrong, or null when the site answers. */
+async function check(host: string): Promise<string | null> {
+  try {
+    const response = await fetch(`https://${host}/`, {
+      headers: { 'user-agent': 'Analytics uptime check' },
+      signal: AbortSignal.timeout(10_000),
+    })
+    await response.body?.cancel()
+    return response.status >= 500 ? `It answered with an error: ${response.status}.` : null
+  } catch {
+    return 'It gave no answer within 10 seconds.'
+  }
 }
 
 async function reports(site: SiteInfo, state: JobState, now: number) {

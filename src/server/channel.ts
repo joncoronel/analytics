@@ -4,9 +4,12 @@ const CHANNELS: [string, RegExp][] = [
     'AI',
     /(^|\.)(chatgpt\.com|openai\.com|claude\.ai|perplexity(\.ai)?|gemini\.google\.com|copilot\.(microsoft\.)?com|deepseek\.com|grok\.com|mistral\.ai|meta\.ai|poe\.com|you\.com|phind\.com)$|^(chatgpt|claude|gemini|copilot|deepseek|grok)$/,
   ],
+  // Before Search, as some are on the same domain.
+  ['Email', /(^|\.)mail\.|(^|\.)outlook\.(live|office|office365)\.com$|^com\.google\.android\.gm$/],
   [
     'Search',
-    /(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|yahoo\.[a-z.]+|ecosia\.org|baidu\.com|yandex\.[a-z.]+|search\.brave\.com|kagi\.com|startpage\.com|qwant\.com|naver\.com)$|^(google|bing|duckduckgo|com\.google\.android\.googlequicksearchbox)$/,
+    // Google, Yahoo, Yandex and Naver have many other sites, such as docs.google.com.
+    /^(google|yandex)\.[a-z.]+$|^(.+\.)?search\.(yahoo|naver)\.[a-z.]+$|^(yahoo|naver)\.com$|(^|\.)(bing\.com|duckduckgo\.com|ecosia\.org|baidu\.com|search\.brave\.com|kagi\.com|startpage\.com|qwant\.com)$|^(google|bing|duckduckgo|com\.google\.android\.googlequicksearchbox)$/,
   ],
   [
     'Social',

@@ -4,8 +4,12 @@ Everything a screen needs is a typed function in `src/functions/`. Call them fro
 
 ```tsx
 import { getBreakdown, getOverview } from '@/functions/reports'
+import type { QueryInput } from '@/server/query'
 
-const query = { period: '30d', filters: [{ dimension: 'country', values: ['US'] }] } as const
+const query: QueryInput = {
+  period: '30d',
+  filters: [{ dimension: 'country', values: ['US'] }],
+}
 await getOverview({ data: { siteId, query, compare: 'previous' } })
 await getBreakdown({ data: { siteId, query, dimension: 'page', limit: 10 } })
 ```
@@ -36,7 +40,7 @@ Things to show well:
 - Countries are codes, such as `US`. Regions and cities are full, such as `Austin, Texas, US`.
 - `engagedSeconds` and `scrollPercent` are `null` when nothing was measured.
 - Lists of pages and events have no `sessions` or `bounceRate` (they're 0). Lists of visits have no `engagedSeconds`.
-- The script sends three events by itself: `outbound` and `download`, with a `url` property, and `404`.
+- The script sends three events by itself: `outbound` and `download`, with a `url` property, and `404`. The number of `events` in totals leaves `404` out, and the list of events has it.
 - CLS has no unit. The other page speed numbers are in ms.
 
 ## Sites (`src/functions/sites.ts`)
@@ -66,4 +70,4 @@ A page at `/share/TOKEN` is open to everyone, so the functions above refuse to w
 - `POST /api/share/TOKEN/unlock` with `{ password }` sets a cookie
 - `POST /api/share/TOKEN/report` with `{ report: 'overview' | 'breakdown' | 'properties' | 'vitals' | 'live', … }` and the same input as the functions
 
-Notes and the newest events are left out. Links with filters have no live view.
+Notes and the newest events are left out. Links with filters have no live view. Visitors can add 5 filters with 10 values each, and with any filter the period can be a year at most. Reports of one site's links run one at a time, and a 429 means too many are waiting.

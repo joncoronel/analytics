@@ -98,7 +98,8 @@ describe('counting', () => {
     await track(site, { path: '/gone' })
     await track(site, { path: '/gone', name: '404' })
     expect(await visitorsBy(site, 'missing_page')).toEqual({ '/gone': 1 })
-    expect((await overview(site)).totals.bounceRate).toBe(1)
+    expect((await overview(site)).totals).toMatchObject({ bounceRate: 1, events: 0 })
+    expect(await visitorsBy(site, 'event')).toEqual({ '404': 1 })
   })
 
   it('adds up revenue per currency', async () => {
@@ -124,6 +125,22 @@ describe('counting', () => {
     ])
     expect(found.find(({ key }) => key === 'seats')?.values[0]?.value).toMatch(/^3/)
   })
+
+  it('tells true from 1, and leaves lists and objects out', async () => {
+    const nested = JSON.parse('['.repeat(1100) + ']'.repeat(1100))
+    const props = { trial: true, count: 1, nested, list: [1], object: {}, nothing: null }
+    await track(site, { name: 'signup', props })
+    expect(await report<PropertyBreakdown>(site, { report: 'properties', event: 'signup' })).toEqual([
+      { key: 'count', values: [{ value: '1', visitors: 1, events: 1 }] },
+      { key: 'trial', values: [{ value: 'true', visitors: 1, events: 1 }] },
+    ])
+    const visitors = async (values: string[]) => {
+      const filters = [{ dimension: 'property', key: 'trial', values }]
+      return (await overview(site, { filters })).totals.visitors
+    }
+    expect(await visitors(['true'])).toBe(1)
+    expect(await visitors(['1'])).toBe(0)
+  })
 })
 
 describe('sources', () => {
@@ -136,6 +153,9 @@ describe('sources', () => {
     ['a social site', '/', 'https://t.co/abc', 't.co', 'Social'],
     ['another site', '/', 'https://blog.test/post', 'blog.test', 'Referral'],
     ['a look-alike', '/', 'https://notx.com/', 'notx.com', 'Referral'],
+    ['webmail', '/', 'https://mail.google.com/', 'mail.google.com', 'Email'],
+    ['a document', '/', 'https://docs.google.com/x', 'docs.google.com', 'Referral'],
+    ['a part of the site', '/', 'https://app.example.com/', '', 'Direct'],
     ['the site itself', '/', 'https://www.example.com/about', '', 'Direct'],
     ['nowhere', '/', '', '', 'Direct'],
   ])('from %s', async (_, path, referrer, source, channel) => {
@@ -153,7 +173,7 @@ describe('time on a page', () => {
     setTime(NOON + MINUTE)
     const vitals = { lcp: 2000, cls: 0.1, inp: 90, fcp: 'x' }
     expect((await post(site.id, { view: id, engaged: 20_000, scroll: 40, vitals })).status).toBe(204)
-    // Later totals replace earlier ones, and never go back.
+    // The one with the most time counts, whatever order they arrive in.
     await post(site.id, { view: id, engaged: 50_000, scroll: 80 })
     await post(site.id, { view: id, engaged: 1_000, scroll: 10 })
 

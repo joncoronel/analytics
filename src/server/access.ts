@@ -1,6 +1,9 @@
 import { env } from 'cloudflare:workers'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 
+/** Access's public keys, kept between requests. */
+let keys: ReturnType<typeof createRemoteJWKSet> | undefined
+
 /**
  * Sign-in is Cloudflare Access: it checks who you are before the Worker runs, and signs
  * a token saying so. Checked here as well, because the Worker can also be reached at
@@ -9,8 +12,6 @@ import { createRemoteJWKSet, jwtVerify } from 'jose'
  * Without both settings (cloudflare.config.ts) nobody gets in, except with `pnpm dev`,
  * where there is no Access.
  */
-const keySets = new Map<string, ReturnType<typeof createRemoteJWKSet>>()
-
 export async function isAdmin(request: Request): Promise<boolean> {
   if (import.meta.env.MODE === 'development' && import.meta.env.DEV) return true
   const team: string = env.ACCESS_TEAM
@@ -18,11 +19,7 @@ export async function isAdmin(request: Request): Promise<boolean> {
   const token = request.headers.get('cf-access-jwt-assertion')
   if (!token || !team || !audience) return false
 
-  let keys = keySets.get(team)
-  if (!keys) {
-    keys = createRemoteJWKSet(new URL(`${team}/cdn-cgi/access/certs`))
-    keySets.set(team, keys)
-  }
+  keys ??= createRemoteJWKSet(new URL(`${team}/cdn-cgi/access/certs`))
   try {
     await jwtVerify(token, keys, {
       issuer: team,

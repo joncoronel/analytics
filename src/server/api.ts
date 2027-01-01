@@ -1,12 +1,11 @@
 import { exports } from 'cloudflare:workers'
 import { z } from 'zod'
 import { Period, ReportRequest } from './query'
-import { runReport } from './report'
 import { SiteSettings } from './settings'
 import { EXPORT_COLUMNS } from './site'
 
 /**
- * The private API, for scripts and agents. Who may use it is checked in src/server.ts.
+ * The private API, for scripts and agents. Who may use it is checked in src/server/route.ts.
  *
  *   GET  /api/sites                                  every site
  *   POST /api/sites {name, domain, …}                adds one
@@ -33,7 +32,7 @@ export async function handleApi(request: Request): Promise<Response> {
   if (!site) return json({ error: 'No such site' }, 404)
   if (route === 'POST report') {
     const input = ReportRequest.safeParse(await readJson(request))
-    return input.success ? json(await runReport(id, input.data)) : invalid(input.error)
+    return input.success ? json(await exports.Site.getByName(id).report(input.data)) : invalid(input.error)
   }
   if (route === 'GET export') {
     const { from, to, period = '30d' } = Object.fromEntries(url.searchParams)
@@ -45,7 +44,8 @@ export async function handleApi(request: Request): Promise<Response> {
 
 /** Streams a part at a time, so it works for any number of events. */
 function exportCsv(siteId: string, domain: string, period: Period) {
-  const PAGE = 5000
+  // One answer of a Durable Object can be 32 MiB. An event is a few KB at most.
+  const PAGE = 1000
   const encoder = new TextEncoder()
   const site = exports.Site.getByName(siteId)
   let after = 0

@@ -37,9 +37,13 @@ export function addDays(date: DateString, days: number): DateString {
   return Temporal.PlainDate.from(date).add({ days }).toString()
 }
 
-export function daysBetween({ from, to }: DateRange): DateString[] {
-  const count = Temporal.PlainDate.from(from).until(to, { largestUnit: 'days' }).days + 1
-  return Array.from({ length: Math.max(0, count) }, (_, i) => addDays(from, i))
+/** Counts without making a list, so it's cheap for any range. */
+export function countDays({ from, to }: DateRange) {
+  const { days } = Temporal.PlainDate.from(from).until(to, { largestUnit: 'days' })
+  return Math.max(0, days + 1)
+}
+export function daysBetween(range: DateRange): DateString[] {
+  return Array.from({ length: countDays(range) }, (_, i) => addDays(range.from, i))
 }
 
 export function resolvePeriod(period: Period, today: DateString, first: DateString): DateRange {
@@ -74,7 +78,7 @@ export function resolvePeriod(period: Period, today: DateString, first: DateStri
 
 export function comparedRange(range: DateRange, compare: NonNullable<Compare>): DateRange {
   if (compare === 'previous') {
-    const length = daysBetween(range).length
+    const length = countDays(range)
     return { from: addDays(range.from, -length), to: addDays(range.to, -length) }
   }
   const yearBack = (date: DateString) =>
@@ -83,7 +87,7 @@ export function comparedRange(range: DateRange, compare: NonNullable<Compare>): 
 }
 
 export function defaultInterval(range: DateRange): Interval {
-  const days = daysBetween(range).length
+  const days = countDays(range)
   return days <= 2 ? 'hour' : days <= 92 ? 'day' : 'month'
 }
 

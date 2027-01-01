@@ -13,38 +13,40 @@ const Domain = z
     return z.NEVER
   })
 
-export const SiteSettings = z.object({
+const fields = {
   name: z.string().trim().min(1).max(100),
   domain: Domain,
   /** Decides when a day starts. */
-  timeZone: z.string().refine(isTimeZone, 'Not a time zone, such as Europe/Amsterdam').default('UTC'),
+  timeZone: z.string().refine(isTimeZone, 'Not a time zone, such as Europe/Amsterdam'),
   /** Who gets the reports and alerts below. */
-  recipients: z.array(z.email()).max(10).default([]),
+  recipients: z.array(z.email()).max(10),
   /** Mondays at 8:00, about the week before. */
-  weeklyReport: z.boolean().default(false),
+  weeklyReport: z.boolean(),
   /** The 1st at 8:00, about the month before. */
-  monthlyReport: z.boolean().default(false),
+  monthlyReport: z.boolean(),
   /** Mail when this many people are on the site at once. At most once a day. */
-  spikeAlert: z.int().min(1).nullable().default(null),
+  spikeAlert: z.int().min(1).nullable(),
   /** Mail when no event came in for this many hours. */
-  quietAlert: z.int().min(1).max(720).nullable().default(null),
+  quietAlert: z.int().min(1).max(720).nullable(),
   /** Mail when the site's home page doesn't answer, and when it does again. */
-  uptimeAlert: z.boolean().default(false),
+  uptimeAlert: z.boolean(),
+}
+
+export const SiteSettings = z.object({
+  ...fields,
+  timeZone: fields.timeZone.default('UTC'),
+  recipients: fields.recipients.default([]),
+  weeklyReport: fields.weeklyReport.default(false),
+  monthlyReport: fields.monthlyReport.default(false),
+  spikeAlert: fields.spikeAlert.default(null),
+  quietAlert: fields.quietAlert.default(null),
+  uptimeAlert: fields.uptimeAlert.default(false),
 })
 export type SiteSettings = z.infer<typeof SiteSettings>
 export type SiteInfo = SiteSettings & { id: string; created: number }
 
-/** Left out is left as it is, and not set back to the default. */
-export const SiteChanges = z
-  .object(
-    Object.fromEntries(
-      Object.entries(SiteSettings.shape).map(([key, schema]) => [
-        key,
-        (schema instanceof z.ZodDefault ? schema.unwrap() : schema).optional(),
-      ]),
-    ),
-  )
-  .transform((changes) => changes as Partial<SiteSettings>)
+/** What's left out stays as it is. Without defaults, which would reset it. */
+export const SiteChanges = z.strictObject(fields).partial()
 
 export const ShareInput = z.object({
   name: z.string().trim().min(1).max(100),

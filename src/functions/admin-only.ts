@@ -3,7 +3,7 @@ import { getRequest } from '@tanstack/react-start/server'
 import { isAdmin } from '../server/access'
 
 /**
- * On every server function. src/server.ts already checks each request, but lets shared
+ * On every server function. src/server/route.ts already checks each request, but lets shared
  * dashboards through: this keeps a page there from calling a private function by mistake.
  */
 export const adminOnly = createMiddleware({ type: 'function' }).server(async ({ next }) => {

@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { generateKeyPair } from 'jose'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { z } from 'zod'
 import { runJobs } from '../src/server/jobs'
 import type { Overview } from '../src/server/query'
 import { ShareInput, SiteChanges } from '../src/server/settings'
@@ -88,6 +89,29 @@ describe('sites', () => {
     expect((await post(site.id, { name: 'x' }, { origin: 'https://new.test' })).status).toBe(204)
   })
 
+  it('keep two changes at once, and stay deleted', async () => {
+    const site = await createSite()
+    await Promise.all([
+      registry().update(site.id, { domain: 'new.test' }),
+      registry().update(site.id, { name: 'New name' }),
+    ])
+    expect(await registry().get(site.id)).toMatchObject({ name: 'New name', domain: 'new.test' })
+
+    const origin = { origin: 'https://other.test' }
+    await Promise.all([
+      registry().update(site.id, { domain: 'other.test' }),
+      registry().remove(site.id),
+    ])
+    expect((await post(site.id, { name: 'x' }, origin)).status).toBe(403)
+  })
+
+  it('refuse a setting that does not exist', () => {
+    expect(SiteChanges.safeParse({ timezone: 'UTC' }).success).toBe(false)
+    // @ts-expect-error The type refuses it too.
+    const changes: z.input<typeof SiteChanges> = { timezone: 'UTC' }
+    expect(changes).toBeDefined()
+  })
+
   it('check their settings', async () => {
     const create = async (body: object) =>
       (await admin('/api/sites', { method: 'POST', body: JSON.stringify(body) })).status
@@ -134,6 +158,34 @@ describe('share links', () => {
     expect((await sneaky.json<Overview>()).totals.visitors).toBe(0)
     expect((await ask(share.token, { report: 'live' })).status).toBe(403)
     expect((await ask('0'.repeat(32), { report: 'overview' })).status).toBe(404)
+  })
+
+  it('refuse an address that is not one, also a nasty one', async () => {
+    const nasty = encodeURI('(a+)+$')
+    const headers = { cookie: `share_${'a'.repeat(40)}!` }
+    const start = performance.now()
+    for (const token of ['(', nasty, 'x'.repeat(32)]) {
+      expect((await send(`/api/share/${token}`, { headers })).status).toBe(404)
+    }
+    expect(performance.now() - start).toBeLessThan(1000)
+  })
+
+  it('limit how much can be asked', async () => {
+    const site = await createSite()
+    const { token } = (await registry().createShare(site.id, ShareInput.parse({ name: 'All' })))!
+    const country = { dimension: 'country', values: ['US'] }
+    const status = async (query: object) => (await ask(token, { report: 'overview', query })).status
+    const long = { from: '2024-01-01', to: '2026-12-31' }
+    expect(await status({ filters: [country] })).toBe(200)
+    expect(await status({ filters: Array(6).fill(country) })).toBe(400)
+    expect(await status({ filters: [{ ...country, values: Array(11).fill('US') }] })).toBe(400)
+    expect(await status({ period: long })).toBe(200)
+    expect(await status({ period: long, filters: [country] })).toBe(400)
+
+    const many = await Promise.all(Array.from({ length: 60 }, () => status({ period: 'today' })))
+    expect(many.filter((code) => code === 200).length).toBeGreaterThanOrEqual(50)
+    expect(many.every((code) => code === 200 || code === 429)).toBe(true)
+    expect(await status({ period: 'today' })).toBe(200)
   })
 
   it('end', async () => {
@@ -237,6 +289,27 @@ describe('jobs', () => {
     await runJobs(NOON + 15 * MINUTE)
     await runJobs(NOON + 20 * MINUTE)
     expect(mails.map(({ subject }) => subject)).toEqual(['Shop is down', 'Shop is back'])
+  })
+
+  it('know a site that only answers on www', async () => {
+    await createSite({ recipients, uptimeAlert: true })
+    stubFetch((url) => new Response('', { status: url.includes('//www.') ? 200 : 503 }))
+    for (const minutes of [0, 5, 10]) await runJobs(NOON + minutes * MINUTE)
+    expect(mails).toHaveLength(0)
+  })
+
+  it('check at most 5 sites at once', async () => {
+    for (let i = 0; i < 12; i++) await createSite({ recipients, uptimeAlert: true })
+    let busy = 0
+    let most = 0
+    stubFetch(async () => {
+      most = Math.max(most, ++busy)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      busy--
+      return new Response('ok')
+    })
+    await runJobs(NOON)
+    expect(most).toBe(5)
   })
 
   it('add up the days that are over', async () => {

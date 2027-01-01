@@ -8,7 +8,7 @@ import {
   type SessionDimension,
   type Vitals,
 } from './query'
-import { HOUR, dayBounds, daysBetween, type DateRange, type DateString } from './time'
+import { HOUR, addDays, dayBounds, daysBetween, type DateRange, type DateString } from './time'
 
 /** What a day is added up by. The last four aren't lists people see as such. */
 type SummaryDimension = Dimension | 'total' | 'hour' | 'currency' | 'vital'
@@ -44,7 +44,19 @@ type Sums = Partial<
   >
 >
 type Row = { value: string } & Sums
-type Totals = Map<string, Sums>
+export type Totals = Map<string, Sums>
+
+/**
+ * Goes up when the numbers of a day are worked out differently, or there are more of
+ * them. Every day is then added up again.
+ */
+export const SUMMARY_VERSION = 1
+
+/** Sent by the script itself: they say nothing about what the visitor did. */
+export const PASSIVE_EVENTS = ['pageview', '404']
+
+/** Read and added up in one go. A busy site has up to 150 KB a day for one list. */
+const DAYS_AT_ONCE = 30
 
 /** Values kept per day and list. What's beyond is too rare to matter in a top list. */
 const MAX_ROWS = 1000
@@ -52,9 +64,12 @@ const MAX_ROWS = 1000
 const EVENT_SUMS = `
   COUNT(DISTINCT s.visitor) AS visitors,
   COUNT(*) FILTER (WHERE e.name = 'pageview') AS pageviews,
-  COUNT(*) FILTER (WHERE e.name <> 'pageview') AS events,
+  COUNT(*) FILTER (WHERE e.name NOT IN ('${PASSIVE_EVENTS.join("', '")}')) AS events,
   SUM(e.engaged) AS engagedMs, COUNT(e.engaged) AS engagedViews,
   SUM(e.scroll) AS scroll, COUNT(e.scroll) AS scrollViews`
+
+/** In a list of events, each one counts. */
+const LISTED_SUMS = 'COUNT(DISTINCT s.visitor) AS visitors, COUNT(*) AS events'
 
 const SESSION_SUMS = `
   COUNT(DISTINCT s.visitor) AS visitors, COUNT(*) AS sessions,
@@ -64,6 +79,9 @@ const SESSION_SUMS = `
 
 /** Longer ones are too rare to read more events for. */
 const LONGEST_VISIT = 6 * HOUR
+
+/** As text. SQLite has 1 and 0 for true and false, and only tells them apart by type. */
+const PROPERTY_VALUE = `CASE WHEN p.type IN ('true', 'false') THEN p.type ELSE CAST(p.value AS TEXT) END`
 
 /** Vitals are counted in steps of 10%, so their percentiles can be added up too. */
 const VITAL_STEP = Math.log(1.1)
@@ -78,10 +96,13 @@ const VITAL_STEP = Math.log(1.1)
 export class Reports {
   #sql: SqlStorage
   #timeZone: string
+  #known: DateRange
 
-  constructor(sql: SqlStorage, timeZone: string) {
+  /** `known` are the days there can be events on. Others aren't looked at. */
+  constructor(sql: SqlStorage, timeZone: string, known: DateRange) {
     this.#sql = sql
     this.#timeZone = timeZone
+    this.#known = known
   }
 
   /**
@@ -106,17 +127,16 @@ export class Reports {
     until: number | undefined,
     use: (day: DateString, rows: Row[]) => void,
   ) {
-    const summaries = new Map<string, string>()
-    if (filters.length === 0) {
-      const found = this.#sql.exec<{ day: string; rows: string }>(
-        'SELECT day, rows FROM summaries WHERE dimension = ? AND day >= ? AND day <= ?',
-        dimension,
-        range.from,
-        range.to,
-      )
-      for (const { day, rows } of found) summaries.set(day, rows)
-    }
-    for (const day of daysBetween(range)) {
+    let summaries = new Map<string, string>()
+    for (const [i, day] of daysBetween(range).entries()) {
+      if (i % DAYS_AT_ONCE === 0) {
+        if (i > 0) await scheduler.wait(0)
+        if (filters.length === 0) summaries = this.#summaries(dimension, day)
+      }
+      if (day < this.#known.from || day > this.#known.to) {
+        use(day, [])
+        continue
+      }
       const isCut = until !== undefined && day === range.to
       const summary = isCut ? undefined : summaries.get(day)
       if (summary) {
@@ -126,6 +146,16 @@ export class Reports {
       use(day, this.day(day, dimension, filters, isCut ? until : undefined))
       await scheduler.wait(0)
     }
+  }
+
+  #summaries(dimension: SummaryDimension, from: DateString) {
+    const found = this.#sql.exec<{ day: string; rows: string }>(
+      'SELECT day, rows FROM summaries WHERE dimension = ? AND day >= ? AND day < ?',
+      dimension,
+      from,
+      addDays(from, DAYS_AT_ONCE),
+    )
+    return new Map(found.toArray().map(({ day, rows }) => [day, rows]))
   }
 
   /** One day, from the visits and events themselves. */
@@ -163,9 +193,9 @@ export class Reports {
       case 'page':
         return events('e.path', "e.name = 'pageview'")
       case 'event':
-        return events('e.name', "e.name <> 'pageview'")
+        return events('e.name', "e.name <> 'pageview'", LISTED_SUMS)
       case 'missing_page':
-        return events('e.path', "e.name = '404'")
+        return events('e.path', "e.name = '404'", LISTED_SUMS)
       case 'currency':
         return events(
           'e.currency',
@@ -200,11 +230,12 @@ export class Reports {
   async properties(range: DateRange, event: string, filters: Filter[]): Promise<PropertyBreakdown> {
     const keys = new Map<string, Totals>()
     for (const day of daysBetween(range)) {
+      if (day < this.#known.from || day > this.#known.to) continue
       const { start, end } = dayBounds(day, this.#timeZone)
       const where = filterSql(filters, start, end)
       const rows = this.#sql
         .exec<Row & { key: string }>(
-          `SELECT p.key AS key, CAST(p.value AS TEXT) AS value,
+          `SELECT p.key AS key, ${PROPERTY_VALUE} AS value,
              COUNT(DISTINCT s.visitor) AS visitors, COUNT(*) AS events
            FROM events e JOIN sessions s ON s.id = e.session, json_each(e.props) p
            WHERE e.id >= ? AND e.id < ? AND e.name = ? AND p.value IS NOT NULL ${where.sql}
@@ -222,7 +253,8 @@ export class Reports {
       }
       await scheduler.wait(0)
     }
-    return [...keys].map(([key, totals]) => ({
+    const byName = [...keys].sort(([a], [b]) => (a < b ? -1 : 1))
+    return byName.map(([key, totals]) => ({
       key,
       values: [...totals]
         .map(([value, sums]) => ({ value, visitors: sums.visitors ?? 0, events: sums.events ?? 0 }))
@@ -232,7 +264,7 @@ export class Reports {
   }
 }
 
-function addRows(totals: Totals, rows: Row[]) {
+export function addRows(totals: Totals, rows: Row[]) {
   for (const { value, ...sums } of rows) {
     const total = totals.get(value)
     if (!total) {
@@ -339,8 +371,8 @@ function filterSql(filters: Filter[], start: number, end: number) {
     if (filter.dimension === 'property') {
       sql += ` AND s.id ${not} IN (
         SELECT x.session FROM events x, json_each(x.props) p
-        WHERE x.id >= ? AND x.id < ? AND p.key = ? AND ${matches('CAST(p.value AS TEXT)')})`
-      params.push(...range, filter.key ?? '', values)
+        WHERE x.id >= ? AND x.id < ? AND p.key = ? AND ${matches(PROPERTY_VALUE)})`
+      params.push(...range, filter.key, values)
     } else {
       const isPage = filter.dimension === 'page'
       sql += ` AND s.id ${not} IN (

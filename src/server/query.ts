@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import { DAY } from './time'
+
+/** Ten years. Keeps a typing mistake from looking at 2,000 years of days. */
+const MAX_DAYS = 3660
 
 /** What a visit can be broken down by and filtered on, and its column. */
 export const SESSION_COLUMNS = {
@@ -31,13 +35,15 @@ export type Dimension = z.infer<typeof Dimension>
  * which it happened, with everything else those visitors did in them. More values
  * in one filter mean "any of these"; more filters must all hold.
  */
-export const Filter = z.object({
-  dimension: z.enum([...SESSION_DIMENSIONS, 'page', 'event', 'property']),
-  /** The property's name, when `dimension` is "property". */
-  key: z.string().max(100).optional(),
+const Condition = z.object({
   operator: z.enum(['is', 'is_not', 'contains', 'contains_not']).default('is'),
   values: z.array(z.string().max(500)).min(1).max(50),
 })
+export const Filter = z.discriminatedUnion('dimension', [
+  Condition.extend({ dimension: z.enum([...SESSION_DIMENSIONS, 'page', 'event']) }),
+  /** `key` is the property's name. */
+  Condition.extend({ dimension: z.literal('property'), key: z.string().min(1).max(100) }),
+])
 export type Filter = z.infer<typeof Filter>
 
 /** Days are those of the site's time zone, and `to` is included. */
@@ -45,7 +51,8 @@ export const Period = z.union([
   z.enum(['today', 'yesterday', '7d', '30d', '90d', 'month', 'last_month', 'year', '12mo', 'all']),
   z
     .object({ from: z.iso.date(), to: z.iso.date() })
-    .refine(({ from, to }) => from <= to, 'from must not be after to'),
+    .refine(({ from, to }) => from <= to, 'from must not be after to')
+    .refine(({ from, to }) => Date.parse(to) - Date.parse(from) < MAX_DAYS * DAY, 'The period can be ten years at most'),
 ])
 export type Period = z.infer<typeof Period>
 
@@ -54,6 +61,8 @@ export const Query = z.object({
   filters: z.array(Filter).max(10).default([]),
 })
 export type Query = z.infer<typeof Query>
+/** A query as you write it, where what has a default can be left out. */
+export type QueryInput = z.input<typeof Query>
 
 const Compare = z.enum(['previous', 'year']).nullable().default(null)
 export type Compare = z.infer<typeof Compare>

@@ -28,11 +28,13 @@ window.stats?.track('signup', { plan: 'pro' })
 window.stats?.track('purchase', { plan: 'pro' }, { amount: 29, currency: 'USD' })
 ```
 
+Properties are texts, numbers, and true or false. Anything else is left out.
+
 Open your site once with `?stats=off` to leave your own visits out in that browser, and with `?stats=on` to count them again. When your app shows a missing page without a 404 status, call `window.stats?.track('404')` there.
 
 ## How it counts
 
-- A visitor is a hash of the IP address, the browser's user agent and a salt that changes at midnight. There are no cookies, and neither input is stored. Someone who comes back another day is a new visitor.
+- A visitor is a hash of the IP address, the browser's user agent and a salt that changes at midnight. There are no cookies, and neither input is stored. The salts of the last two days are kept. Cloudflare can restore a database to any moment in the last 30 days, so older ones are gone for good after that. Someone who comes back another day is a new visitor.
 - A visit ends after 30 minutes without activity. It's a bounce when it has one page view and no event.
 - Query strings are dropped from pages. Campaigns come from `utm_source` (or `ref`), `utm_medium`, `utm_campaign`, `utm_term` and `utm_content`.
 - Bots are left out by user agent, and events from other domains are refused. Subdomains are fine.

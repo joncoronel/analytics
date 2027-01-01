@@ -1,12 +1,12 @@
 import { exports } from 'cloudflare:workers'
 import { isbot } from 'isbot'
 import { z } from 'zod'
-import { channelOf } from './channel'
 import type { Sender } from './site'
 import { HOUR } from './time'
 import { parseUserAgent } from './user-agent'
 
 const MAX_BODY = 16_000
+/** In bytes, so a page of an export (src/server/api.ts) has a known largest size. */
 const MAX_PROPS = 4_000
 
 const Event = z.object({
@@ -91,10 +91,6 @@ export async function handleTrack(request: Request): Promise<Response> {
   const { id, name, props, revenue, currency } = event.data
   const page = parseUrl(event.data.url, origin.origin)
   const query = (key: string) => clean(page?.searchParams.get(key))
-  const referrerHost = clean(stripWww(parseUrl(event.data.referrer)?.hostname ?? ''))
-  const referrer = referrerHost === sender.originHost ? null : referrerHost
-  const source = query('utm_source') ?? query('ref') ?? referrer
-  const medium = query('utm_medium')
 
   const eventId = await site.track({
     ...sender,
@@ -106,10 +102,9 @@ export async function handleTrack(request: Request): Promise<Response> {
     // An amount without a currency can't be added to anything.
     revenue: currency ? (revenue ?? null) : null,
     currency: revenue == null ? null : (currency ?? null),
-    source,
-    channel: channelOf(source, medium),
-    referrer,
-    medium,
+    referrer: clean(stripWww(parseUrl(event.data.referrer)?.hostname ?? '')),
+    source: query('utm_source') ?? query('ref'),
+    medium: query('utm_medium'),
     campaign: query('utm_campaign'),
     term: query('utm_term'),
     content: query('utm_content'),
@@ -133,11 +128,19 @@ function placeOf(cf: Request['cf']) {
   }
 }
 
+/**
+ * Keeps texts, numbers, and true or false. Lists and objects can't be counted, and SQLite
+ * fails on JSON that is nested very deep.
+ */
 function cleanProps(props: Record<string, unknown> | null | undefined) {
-  if (!props || Object.keys(props).length === 0) return null
-  const json = JSON.stringify(props)
+  const flat = Object.entries(props ?? {}).filter(
+    ([, value]) =>
+      typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value),
+  )
+  if (flat.length === 0) return null
+  const json = JSON.stringify(Object.fromEntries(flat))
   // Half a JSON object is of no use, so a too large one is left out.
-  return json.length > MAX_PROPS ? null : json
+  return new TextEncoder().encode(json).length > MAX_PROPS ? null : json
 }
 
 /** Whole numbers: ms, and thousandths for the layout shift (CLS), which is mostly below 1. */
