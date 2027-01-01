@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { exports } from 'cloudflare:workers'
 import { z } from 'zod'
-import type { Note } from '../server/query'
+import { OverviewInput, Period, type Note, type Overview } from '../server/query'
 import {
   ShareInput,
   SiteChanges,
@@ -27,6 +27,24 @@ export const getSites = createServerFn({ method: 'GET' })
         ...site,
         status: await exports.Site.getByName(site.id).status(),
       })),
+    )
+  })
+
+export type SiteGlance = SiteWithStatus & { overview: Overview }
+
+/** Every site with its numbers over one period, next to the period before. */
+export const getGlance = createServerFn({ method: 'GET' })
+  .middleware([adminOnly])
+  .validator(z.object({ period: Period }))
+  .handler(async ({ data: { period } }): Promise<SiteGlance[]> => {
+    const sites = await registry().list()
+    const input = OverviewInput.parse({ query: { period }, compare: 'previous' })
+    return Promise.all(
+      sites.map(async (site) => {
+        const stub = exports.Site.getByName(site.id)
+        const [status, overview] = await Promise.all([stub.status(), stub.overview(input)])
+        return { ...site, status, overview }
+      }),
     )
   })
 

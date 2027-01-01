@@ -1,0 +1,55 @@
+import { ComputerIcon, Moon02Icon, Sun03Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { useEffect, useState } from 'react'
+import { Button } from '@/components/ui/cubby-ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/cubby-ui/dropdown-menu'
+
+type Theme = 'system' | 'light' | 'dark'
+const THEMES = [
+  ['system', 'Same as device', ComputerIcon],
+  ['light', 'Light', Sun03Icon],
+  ['dark', 'Dark', Moon02Icon],
+] as const
+
+/** Runs before the page is painted, so it never flashes in the other theme. */
+export const THEME_SCRIPT = `(()=>{const q=matchMedia('(prefers-color-scheme: dark)');const f=()=>{let t;try{t=localStorage.getItem('theme')}catch{}document.documentElement.classList.toggle('dark',t==='dark'||(t!=='light'&&q.matches))};f();q.addEventListener('change',f);window.applyTheme=f})()`
+
+declare global {
+  interface Window {
+    applyTheme?: () => void
+  }
+}
+
+export function ThemeToggle() {
+  const [theme, setTheme] = useState<Theme>('system')
+  useEffect(() => setTheme((localStorage.getItem('theme') as Theme | null) ?? 'system'), [])
+  const choose = (value: Theme) => {
+    setTheme(value)
+    localStorage.setItem('theme', value)
+    window.applyTheme?.()
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Theme" />}>
+        <HugeiconsIcon icon={Sun03Icon} className="dark:hidden" strokeWidth={2} />
+        <HugeiconsIcon icon={Moon02Icon} className="hidden dark:block" strokeWidth={2} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup value={theme} onValueChange={(value) => choose(value as Theme)}>
+          {THEMES.map(([value, label, icon]) => (
+            <DropdownMenuRadioItem key={value} value={value}>
+              <HugeiconsIcon icon={icon} strokeWidth={2} />
+              {label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

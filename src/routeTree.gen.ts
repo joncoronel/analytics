@@ -10,33 +10,134 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ShareTokenRouteImport } from './routes/share.$token'
+import { Route as SitesSiteIdRouteImport } from './routes/sites.$siteId'
+import { Route as SitesNewRouteImport } from './routes/sites.new'
+import { Route as SitesSiteIdIndexRouteImport } from './routes/sites.$siteId.index'
+import { Route as SitesSiteIdEventsRouteImport } from './routes/sites.$siteId.events'
+import { Route as SitesSiteIdLiveRouteImport } from './routes/sites.$siteId.live'
+import { Route as SitesSiteIdSettingsRouteImport } from './routes/sites.$siteId.settings'
+import { Route as SitesSiteIdSpeedRouteImport } from './routes/sites.$siteId.speed'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ShareTokenRoute = ShareTokenRouteImport.update({
+  id: '/share/$token',
+  path: '/share/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitesSiteIdRoute = SitesSiteIdRouteImport.update({
+  id: '/sites/$siteId',
+  path: '/sites/$siteId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitesNewRoute = SitesNewRouteImport.update({
+  id: '/sites/new',
+  path: '/sites/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitesSiteIdIndexRoute = SitesSiteIdIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SitesSiteIdRoute,
+} as any)
+const SitesSiteIdEventsRoute = SitesSiteIdEventsRouteImport.update({
+  id: '/events',
+  path: '/events',
+  getParentRoute: () => SitesSiteIdRoute,
+} as any)
+const SitesSiteIdLiveRoute = SitesSiteIdLiveRouteImport.update({
+  id: '/live',
+  path: '/live',
+  getParentRoute: () => SitesSiteIdRoute,
+} as any)
+const SitesSiteIdSettingsRoute = SitesSiteIdSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => SitesSiteIdRoute,
+} as any)
+const SitesSiteIdSpeedRoute = SitesSiteIdSpeedRouteImport.update({
+  id: '/speed',
+  path: '/speed',
+  getParentRoute: () => SitesSiteIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/share/$token': typeof ShareTokenRoute
+  '/sites/$siteId': typeof SitesSiteIdRouteWithChildren
+  '/sites/new': typeof SitesNewRoute
+  '/sites/$siteId/events': typeof SitesSiteIdEventsRoute
+  '/sites/$siteId/live': typeof SitesSiteIdLiveRoute
+  '/sites/$siteId/settings': typeof SitesSiteIdSettingsRoute
+  '/sites/$siteId/speed': typeof SitesSiteIdSpeedRoute
+  '/sites/$siteId/': typeof SitesSiteIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/share/$token': typeof ShareTokenRoute
+  '/sites/new': typeof SitesNewRoute
+  '/sites/$siteId/events': typeof SitesSiteIdEventsRoute
+  '/sites/$siteId/live': typeof SitesSiteIdLiveRoute
+  '/sites/$siteId/settings': typeof SitesSiteIdSettingsRoute
+  '/sites/$siteId/speed': typeof SitesSiteIdSpeedRoute
+  '/sites/$siteId': typeof SitesSiteIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/share/$token': typeof ShareTokenRoute
+  '/sites/$siteId': typeof SitesSiteIdRouteWithChildren
+  '/sites/new': typeof SitesNewRoute
+  '/sites/$siteId/events': typeof SitesSiteIdEventsRoute
+  '/sites/$siteId/live': typeof SitesSiteIdLiveRoute
+  '/sites/$siteId/settings': typeof SitesSiteIdSettingsRoute
+  '/sites/$siteId/speed': typeof SitesSiteIdSpeedRoute
+  '/sites/$siteId/': typeof SitesSiteIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/share/$token'
+    | '/sites/$siteId'
+    | '/sites/new'
+    | '/sites/$siteId/events'
+    | '/sites/$siteId/live'
+    | '/sites/$siteId/settings'
+    | '/sites/$siteId/speed'
+    | '/sites/$siteId/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/share/$token'
+    | '/sites/new'
+    | '/sites/$siteId/events'
+    | '/sites/$siteId/live'
+    | '/sites/$siteId/settings'
+    | '/sites/$siteId/speed'
+    | '/sites/$siteId'
+  id:
+    | '__root__'
+    | '/'
+    | '/share/$token'
+    | '/sites/$siteId'
+    | '/sites/new'
+    | '/sites/$siteId/events'
+    | '/sites/$siteId/live'
+    | '/sites/$siteId/settings'
+    | '/sites/$siteId/speed'
+    | '/sites/$siteId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ShareTokenRoute: typeof ShareTokenRoute
+  SitesSiteIdRoute: typeof SitesSiteIdRouteWithChildren
+  SitesNewRoute: typeof SitesNewRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +149,90 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/share/$token': {
+      id: '/share/$token'
+      path: '/share/$token'
+      fullPath: '/share/$token'
+      preLoaderRoute: typeof ShareTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sites/$siteId': {
+      id: '/sites/$siteId'
+      path: '/sites/$siteId'
+      fullPath: '/sites/$siteId'
+      preLoaderRoute: typeof SitesSiteIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sites/new': {
+      id: '/sites/new'
+      path: '/sites/new'
+      fullPath: '/sites/new'
+      preLoaderRoute: typeof SitesNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sites/$siteId/': {
+      id: '/sites/$siteId/'
+      path: '/'
+      fullPath: '/sites/$siteId/'
+      preLoaderRoute: typeof SitesSiteIdIndexRouteImport
+      parentRoute: typeof SitesSiteIdRoute
+    }
+    '/sites/$siteId/events': {
+      id: '/sites/$siteId/events'
+      path: '/events'
+      fullPath: '/sites/$siteId/events'
+      preLoaderRoute: typeof SitesSiteIdEventsRouteImport
+      parentRoute: typeof SitesSiteIdRoute
+    }
+    '/sites/$siteId/live': {
+      id: '/sites/$siteId/live'
+      path: '/live'
+      fullPath: '/sites/$siteId/live'
+      preLoaderRoute: typeof SitesSiteIdLiveRouteImport
+      parentRoute: typeof SitesSiteIdRoute
+    }
+    '/sites/$siteId/settings': {
+      id: '/sites/$siteId/settings'
+      path: '/settings'
+      fullPath: '/sites/$siteId/settings'
+      preLoaderRoute: typeof SitesSiteIdSettingsRouteImport
+      parentRoute: typeof SitesSiteIdRoute
+    }
+    '/sites/$siteId/speed': {
+      id: '/sites/$siteId/speed'
+      path: '/speed'
+      fullPath: '/sites/$siteId/speed'
+      preLoaderRoute: typeof SitesSiteIdSpeedRouteImport
+      parentRoute: typeof SitesSiteIdRoute
+    }
   }
 }
 
+interface SitesSiteIdRouteChildren {
+  SitesSiteIdEventsRoute: typeof SitesSiteIdEventsRoute
+  SitesSiteIdLiveRoute: typeof SitesSiteIdLiveRoute
+  SitesSiteIdSettingsRoute: typeof SitesSiteIdSettingsRoute
+  SitesSiteIdSpeedRoute: typeof SitesSiteIdSpeedRoute
+  SitesSiteIdIndexRoute: typeof SitesSiteIdIndexRoute
+}
+
+const SitesSiteIdRouteChildren: SitesSiteIdRouteChildren = {
+  SitesSiteIdEventsRoute: SitesSiteIdEventsRoute,
+  SitesSiteIdLiveRoute: SitesSiteIdLiveRoute,
+  SitesSiteIdSettingsRoute: SitesSiteIdSettingsRoute,
+  SitesSiteIdSpeedRoute: SitesSiteIdSpeedRoute,
+  SitesSiteIdIndexRoute: SitesSiteIdIndexRoute,
+}
+
+const SitesSiteIdRouteWithChildren = SitesSiteIdRoute._addFileChildren(
+  SitesSiteIdRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ShareTokenRoute: ShareTokenRoute,
+  SitesSiteIdRoute: SitesSiteIdRouteWithChildren,
+  SitesNewRoute: SitesNewRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,0 +1,23 @@
+/*
+ * Allo (https://github.com/joshpuckett/allo), OFL 1.1: src/fonts/OFL-allo.txt.
+ * allo-latin.woff2 is the cut made for skillpeep (its scripts/build-allo.py):
+ * Latin, weights 400 to 700, optical size kept.
+ *
+ * "Allo fallback" is made by fontaine (vite.config.ts): Arial resized to Allo's
+ * metrics, so text doesn't shift while the font loads.
+ */
+@font-face {
+  font-family: 'Allo';
+  src: url('./fonts/allo-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-app-sans:
+    'Allo', 'Allo fallback', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  /* Allo's optical size already tightens large text. */
+  --tracking-tight: 0;
+}

@@ -6,6 +6,7 @@ import { migrate } from './migrate'
 import type {
   Breakdown,
   BreakdownInput,
+  Compare,
   Filter,
   Interval,
   Live,
@@ -97,6 +98,8 @@ export type Engagement = Sender & {
   scroll: number
   vitals: string | null
 }
+
+export type SeedRows = { sessions: SqlStorageValue[][]; events: SqlStorageValue[][] }
 
 export type SiteConfig = { domain: string; timeZone: string }
 export type SiteStatus = {
@@ -343,7 +346,7 @@ export class Site extends DurableObject {
     const range = this.#range(query)
     const interval = wanted ?? defaultInterval(range)
     const reports = this.#reports()
-    const previous = compare && comparedRange(range, compare)
+    const previous = this.#before(range, compare)
     const currencies = await reports.total(range, 'currency', query.filters)
     return {
       ...range,
@@ -375,14 +378,9 @@ export class Site extends DurableObject {
     const range = this.#range(query)
     const reports = this.#reports()
     const current = await reports.total(range, dimension, query.filters)
+    const before = this.#before(range, compare)
     const previous =
-      compare &&
-      (await reports.total(
-        comparedRange(range, compare),
-        dimension,
-        query.filters,
-        this.#untilNow(range),
-      ))
+      before && (await reports.total(before, dimension, query.filters, this.#untilNow(range)))
     const search = input.search.toLowerCase()
     const rows = toBreakdown(current, previous).filter((row) =>
       row.value.toLowerCase().includes(search),
@@ -519,6 +517,23 @@ export class Site extends DurableObject {
     return days.length
   }
 
+  /** Writes made-up rows, every column in order. Only for src/server/dev-seed.ts. */
+  devImport({ sessions, events }: SeedRows) {
+    if (!import.meta.env.DEV) throw new Error('Only with pnpm dev')
+    const write = (table: 'sessions' | 'events', rows: SqlStorageValue[][]) => {
+      for (const row of rows) {
+        this.ctx.storage.sql.exec(
+          `INSERT OR IGNORE INTO ${table} VALUES (${row.map(() => '?').join(', ')})`,
+          ...row,
+        )
+      }
+    }
+    this.ctx.storage.transactionSync(() => {
+      write('sessions', sessions)
+      write('events', events)
+    })
+  }
+
   // Helpers
 
   #configured(): SiteConfig {
@@ -554,6 +569,12 @@ export class Site extends DurableObject {
   #range(query: Query): DateRange {
     const today = localDate(Date.now(), this.#configured().timeZone)
     return resolvePeriod(query.period, today, this.#firstDay())
+  }
+
+  /** Null when it starts before the first visit: a part of a period compares with nothing. */
+  #before(range: DateRange, compare: Compare) {
+    const before = compare && comparedRange(range, compare)
+    return before && before.from >= this.#firstDay() ? before : null
   }
 
   /** For a period that ends today: how far today is, in ms. */
