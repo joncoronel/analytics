@@ -66,11 +66,11 @@ export function SiteChart({ overview, isStale, actions }: { overview: Overview |
                 aria-pressed={metric === key}
                 onClick={() => setMetric(key)}
                 className={cn(
-                  'hover:bg-surface-hover focus-visible:outline-ring cursor-pointer rounded-2xl px-3 py-2.5 text-left transition-[background-color,scale] duration-150 focus-visible:outline-2 motion-safe:active:scale-[0.98] sm:min-w-32',
+                  'hover:bg-surface-hover focus-visible:outline-ring cursor-pointer rounded-2xl px-3 py-2.5 text-left transition-[background-color,scale] duration-150 focus-visible:outline-2 motion-safe:active:scale-[0.98] sm:min-w-42',
                   metric === key && SELECTED,
                 )}
               >
-                <Figure label={label} now={now === undefined ? undefined : count(now)} change={now !== undefined && <Change now={now} before={then} className="text-muted-foreground" />} />
+                <Figure label={label} now={now === undefined ? undefined : count(now)} isStill={point !== null} change={now !== undefined && <Change now={now} before={then} className="text-muted-foreground" isStill={point !== null} />} />
               </button>
             )
           })}
@@ -84,7 +84,11 @@ export function SiteChart({ overview, isStale, actions }: { overview: Overview |
 
       <div className="text-muted-foreground flex min-h-9 items-center justify-between gap-3 px-3 pt-3 text-xs">
         <p aria-live="polite">
-          <TextMorph value={point ? pointLabel(point.time, interval, true) : periodLabel(period)} className="text-foreground font-medium" />
+          {point ? (
+            <span className="text-foreground font-medium">{pointLabel(point.time, interval, true)}</span>
+          ) : (
+            <TextMorph value={periodLabel(period)} className="text-foreground font-medium" />
+          )}
           {isUnfinished && ' so far'}
         </p>
         {before && (
@@ -145,13 +149,28 @@ export function SiteChart({ overview, isStale, actions }: { overview: Overview |
   )
 }
 
-function Figure({ label, now, change }: { label: string; now: string | undefined; change?: ReactNode }) {
+type FigureProps = {
+  label: string
+  now: string | undefined
+  change?: ReactNode
+  /** While you point at the chart: all figures change with every day, too often to animate. */
+  isStill: boolean
+}
+
+function Figure({ label, now, change, isStill }: FigureProps) {
+  const look = 'text-figure font-semibold tabular-nums'
   return (
     <>
       <span className="text-muted-foreground block text-xs">{label}</span>
       <span className="flex flex-wrap items-baseline gap-x-2">
-        {now === undefined ? <Skeleton className="my-1 h-6 w-16 rounded-md" /> : <TextMorph value={now} mode="roll" className="text-figure font-semibold tabular-nums" />}
-        <span className="min-h-4 text-xs">{change}</span>
+        {now === undefined ? (
+          <Skeleton className="my-1 h-6 w-16 rounded-md" />
+        ) : isStill ? (
+          <span className={look}>{now}</span>
+        ) : (
+          <TextMorph value={now} mode="roll" className={look} />
+        )}
+        <span className="min-h-4 text-xs max-sm:h-5 max-sm:w-full">{change}</span>
       </span>
     </>
   )

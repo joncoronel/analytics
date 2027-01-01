@@ -11,7 +11,6 @@ import { SiteMark } from '@/components/site-mark'
 import { Slab } from '@/components/slab'
 import { buttonVariants } from '@/components/ui/cubby-ui/button'
 import { Switch } from '@/components/ui/cubby-ui/switch/switch'
-import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
 import type { SiteGlance } from '@/functions/sites'
 import type { Interval, Point } from '@/server/query'
 import { useScrub } from '@/lib/chart'
@@ -32,6 +31,7 @@ export const Route = createFileRoute('/')({
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
 
+/** Nothing here morphs: pointing at a day changes every row at once, which is too much to animate. */
 function Home() {
   const { period } = Route.useLoaderDeps()
   const navigate = useNavigate({ from: '/' })
@@ -80,21 +80,20 @@ function Home() {
             <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3 pt-6 pb-6 sm:pt-10">
               <div>
                 <h1 className="flex items-baseline gap-3">
-                  <TextMorph value={total} className="text-display font-semibold tabular-nums" mode="roll" />
+                  <span className="text-display font-semibold tabular-nums">{count(total)}</span>
                   <span className="text-title font-medium">{total === 1 ? 'visitor' : 'visitors'}</span>
                 </h1>
                 <p className="text-muted-foreground mt-1 flex min-h-5 flex-wrap items-center gap-x-1.5">
-                  <TextMorph
-                    value={pointed ? pointLabel(pointed.time, interval, true) : periodLabel(period)}
-                    className="text-foreground font-medium"
-                  />
+                  <span className="text-foreground font-medium">
+                    {pointed ? pointLabel(pointed.time, interval, true) : periodLabel(period)}
+                  </span>
                   {isUnfinished ? (
                     <span>so far</span>
                   ) : (
                     before > 0 && (
                       <>
                         <span className="text-foreground inline-flex font-medium">
-                          <Change now={total} before={before} />
+                          <Change now={total} before={before} isStill />
                         </span>
                         <span>{total >= before ? 'more' : 'fewer'} {pointedBefore ? `than ${pointLabel(pointedBefore.time, interval, true)}` : beforeLabel(period)}</span>
                       </>
@@ -104,7 +103,7 @@ function Home() {
               </div>
               <p className="text-live-text flex items-center gap-2 font-medium" aria-live="polite">
                 {live > 0 && <span className="live-dot" />}
-                {live > 0 ? <TextMorph value={`${count(live)} here now`} /> : <span className="text-muted-foreground font-normal">Nobody here right now</span>}
+                {live > 0 ? `${count(live)} here now` : <span className="text-muted-foreground font-normal">Nobody here right now</span>}
               </p>
             </div>
 
@@ -235,7 +234,7 @@ function Row({ site, index, max, now, before, isOpen }: RowProps) {
             ) : status.live > 0 ? (
               <span className="text-live-text flex items-center gap-1.5 text-xs font-medium">
                 <span className="live-dot" />
-                <TextMorph value={`${count(status.live)} now`} />
+                {count(status.live)} now
               </span>
             ) : (
               <span className="text-muted-foreground block truncate text-xs">{site.domain}</span>
@@ -254,9 +253,9 @@ function Row({ site, index, max, now, before, isOpen }: RowProps) {
               </span>
             </span>
             <span className="text-right">
-              <TextMorph value={now} className="text-figure font-semibold tabular-nums" mode="roll" />
+              <span className="text-figure block font-semibold tabular-nums">{count(now)}</span>
               <span className="flex h-5 justify-end text-xs">
-                {before === null ? <span className="text-muted-foreground">so far</span> : <Change now={now} before={before} className="text-muted-foreground" />}
+                {before === null ? <span className="text-muted-foreground">so far</span> : <Change now={now} before={before} className="text-muted-foreground" isStill />}
               </span>
             </span>
           </>

@@ -4,8 +4,16 @@ import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
 import { growth } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
+type ChangeProps = {
+  now: number
+  before: number | null | undefined
+  className?: string
+  /** Changes at once, for where many change together. */
+  isStill?: boolean
+}
+
 /** How much more or less than before. Not green or red: fewer bounces is good, fewer visits isn't. */
-export function Change({ now, before, className }: { now: number; before: number | null | undefined; className?: string }) {
+export function Change({ now, before, className, isStill }: ChangeProps) {
   if (before === null || before === undefined) return null
   const share = growth(now, before)
   const rounded = share === null ? null : Math.round(share * 100)
@@ -22,7 +30,7 @@ export function Change({ now, before, className }: { now: number; before: number
           <span className="sr-only">{rounded > 0 ? 'Up' : 'Down'}</span>
         </>
       )}
-      <TextMorph value={text} />
+      {isStill ? text : <TextMorph value={text} />}
     </span>
   )
 }

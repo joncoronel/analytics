@@ -361,7 +361,7 @@ Say what happened and what to do next, in the place where the numbers would be: 
 
 With reduced motion the lines, bars and pages change at once, and the live dot has no ring.
 
-**The In Place Rule.** A number or label that changes while you look uses `TextMorph`. Large numbers use its `roll` mode. Pointing at a day changes the numbers already there, so no tooltip covers the chart. A tooltip only explains a number or shows a note.
+**The In Place Rule.** A number or label that changes while you look uses `TextMorph`. Large numbers use its `roll` mode. Not what changes as you point at a chart: that is many numbers at once and too slow to animate, so it is plain text. The first screen has no `TextMorph` of its own at all. Pointing at a day changes the numbers already there, so no tooltip covers the chart. A tooltip only explains a number or shows a note.
 
 ## Do's and Don'ts
 
