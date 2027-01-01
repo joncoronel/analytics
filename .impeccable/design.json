@@ -1,0 +1,538 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2027-01-01T06:51:20.257Z",
+  "title": "Design System: Analytics",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "oklch(0.975 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.86 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "slab": {
+        "role": "neutral",
+        "displayName": "Slab",
+        "canonical": "oklch(1 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.86 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "oklch(0.3 0.004 270)",
+        "tonalRamp": [
+          "oklch(0.15 0.002 270)",
+          "oklch(0.27 0.003 270)",
+          "oklch(0.39 0.004 270)",
+          "oklch(0.51 0.004 270)",
+          "oklch(0.63 0.004 270)",
+          "oklch(0.75 0.003 270)",
+          "oklch(0.86 0.002 270)",
+          "oklch(0.95 0.001 270)"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "oklch(0.49 0.004 270)",
+        "tonalRamp": [
+          "oklch(0.15 0.002 270)",
+          "oklch(0.27 0.003 270)",
+          "oklch(0.39 0.004 270)",
+          "oklch(0.51 0.004 270)",
+          "oklch(0.63 0.004 270)",
+          "oklch(0.75 0.003 270)",
+          "oklch(0.86 0.002 270)",
+          "oklch(0.95 0.001 270)"
+        ]
+      },
+      "ink-solid": {
+        "role": "primary",
+        "displayName": "Solid Ink",
+        "canonical": "oklch(0.29 0.004 270)",
+        "tonalRamp": [
+          "oklch(0.15 0.002 270)",
+          "oklch(0.27 0.003 270)",
+          "oklch(0.39 0.004 270)",
+          "oklch(0.51 0.004 270)",
+          "oklch(0.63 0.004 270)",
+          "oklch(0.75 0.003 270)",
+          "oklch(0.86 0.002 270)",
+          "oklch(0.95 0.001 270)"
+        ]
+      },
+      "ink-label": {
+        "role": "neutral",
+        "displayName": "Ink Label",
+        "canonical": "oklch(0.98 0.002 270)",
+        "tonalRamp": [
+          "oklch(0.15 0.001 270)",
+          "oklch(0.27 0.001 270)",
+          "oklch(0.39 0.002 270)",
+          "oklch(0.51 0.002 270)",
+          "oklch(0.63 0.002 270)",
+          "oklch(0.75 0.002 270)",
+          "oklch(0.86 0.001 270)",
+          "oklch(0.95 0 270)"
+        ]
+      },
+      "control": {
+        "role": "neutral",
+        "displayName": "Control",
+        "canonical": "oklch(0.93 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.86 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "well": {
+        "role": "neutral",
+        "displayName": "Well",
+        "canonical": "oklch(0.95 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.86 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field",
+        "canonical": "oklch(0 0 0 / 4.5%)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.86 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "Hover",
+        "canonical": "oklch(0 0 0 / 0.06)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.86 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "ring": {
+        "role": "neutral",
+        "displayName": "Focus Ring",
+        "canonical": "oklch(0.6 0.15 232.65)",
+        "tonalRamp": [
+          "oklch(0.15 0.06 232.65)",
+          "oklch(0.27 0.098 232.65)",
+          "oklch(0.39 0.135 232.65)",
+          "oklch(0.51 0.15 232.65)",
+          "oklch(0.63 0.15 232.65)",
+          "oklch(0.75 0.12 232.65)",
+          "oklch(0.86 0.068 232.65)",
+          "oklch(0.95 0.027 232.65)"
+        ]
+      },
+      "data": {
+        "role": "secondary",
+        "displayName": "Data Blue",
+        "canonical": "oklch(0.6 0.15 237)",
+        "tonalRamp": [
+          "oklch(0.15 0.06 237)",
+          "oklch(0.27 0.098 237)",
+          "oklch(0.39 0.135 237)",
+          "oklch(0.51 0.15 237)",
+          "oklch(0.63 0.15 237)",
+          "oklch(0.75 0.12 237)",
+          "oklch(0.86 0.068 237)",
+          "oklch(0.95 0.027 237)"
+        ]
+      },
+      "live": {
+        "role": "tertiary",
+        "displayName": "Coral",
+        "canonical": "#e0562f",
+        "tonalRamp": [
+          "oklch(0.15 0.071 36)",
+          "oklch(0.27 0.115 36)",
+          "oklch(0.39 0.159 36)",
+          "oklch(0.51 0.177 36)",
+          "oklch(0.63 0.177 36)",
+          "oklch(0.75 0.142 36)",
+          "oklch(0.86 0.08 36)",
+          "oklch(0.95 0.032 36)"
+        ]
+      },
+      "live-text": {
+        "role": "tertiary",
+        "displayName": "Coral Ink",
+        "canonical": "oklch(0.53 0.165 36)",
+        "tonalRamp": [
+          "oklch(0.15 0.066 36)",
+          "oklch(0.27 0.107 36)",
+          "oklch(0.39 0.149 36)",
+          "oklch(0.51 0.165 36)",
+          "oklch(0.63 0.165 36)",
+          "oklch(0.75 0.132 36)",
+          "oklch(0.86 0.074 36)",
+          "oklch(0.95 0.03 36)"
+        ]
+      },
+      "good": {
+        "role": "status",
+        "displayName": "Good",
+        "canonical": "oklch(0.47 0.11 150)",
+        "tonalRamp": [
+          "oklch(0.15 0.044 150)",
+          "oklch(0.27 0.072 150)",
+          "oklch(0.39 0.099 150)",
+          "oklch(0.51 0.11 150)",
+          "oklch(0.63 0.11 150)",
+          "oklch(0.75 0.088 150)",
+          "oklch(0.86 0.05 150)",
+          "oklch(0.95 0.02 150)"
+        ]
+      },
+      "fair": {
+        "role": "status",
+        "displayName": "Could be faster",
+        "canonical": "oklch(0.5 0.11 75)",
+        "tonalRamp": [
+          "oklch(0.15 0.044 75)",
+          "oklch(0.27 0.072 75)",
+          "oklch(0.39 0.099 75)",
+          "oklch(0.51 0.11 75)",
+          "oklch(0.63 0.11 75)",
+          "oklch(0.75 0.088 75)",
+          "oklch(0.86 0.05 75)",
+          "oklch(0.95 0.02 75)"
+        ]
+      },
+      "slow": {
+        "role": "status",
+        "displayName": "Slow",
+        "canonical": "oklch(0.55 0.18 25)",
+        "tonalRamp": [
+          "oklch(0.15 0.072 25)",
+          "oklch(0.27 0.117 25)",
+          "oklch(0.39 0.162 25)",
+          "oklch(0.51 0.18 25)",
+          "oklch(0.63 0.18 25)",
+          "oklch(0.75 0.144 25)",
+          "oklch(0.86 0.081 25)",
+          "oklch(0.95 0.032 25)"
+        ]
+      },
+      "destructive": {
+        "role": "status",
+        "displayName": "Destructive",
+        "canonical": "oklch(0.53 0.19 25)",
+        "tonalRamp": [
+          "oklch(0.15 0.076 25)",
+          "oklch(0.27 0.124 25)",
+          "oklch(0.39 0.171 25)",
+          "oklch(0.51 0.19 25)",
+          "oklch(0.63 0.19 25)",
+          "oklch(0.75 0.152 25)",
+          "oklch(0.86 0.086 25)",
+          "oklch(0.95 0.034 25)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The one large number or headline of a screen."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "A site's number, the chart's main numbers, and the title of a page with one message."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Site names and slab headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Most of the interface."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Captions, dates, axis numbers and changes."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "The script and the tracking example."
+      }
+    },
+    "shadows": [
+      {
+        "name": "slab",
+        "value": "0 0 0 1px oklch(0 0 0 / 0.045), 0 1px 1px -0.5px oklch(0 0 0 / 0.06)",
+        "purpose": "Every slab."
+      },
+      {
+        "name": "menu",
+        "value": "0 0 0 1px oklch(0 0 0 / 0.08), 0 2px 4px -1px oklch(0 0 0 / 0.06), 0 12px 32px -4px oklch(0 0 0 / 0.14)",
+        "purpose": "Popovers, selects and menus: POPUP in src/lib/popup.ts, level 5 with shadow 6."
+      }
+    ],
+    "motion": [
+      {
+        "name": "site-morph",
+        "value": "420ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "A row's line and name travel to the site they open, and back."
+      },
+      {
+        "name": "page-fade",
+        "value": "180ms",
+        "purpose": "The rest of the page while a site opens."
+      },
+      {
+        "name": "line-bend",
+        "value": "450ms, 1 - (1 - t)^4",
+        "purpose": "A line changing to new values."
+      },
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.19, 1, 0.22, 1)",
+        "purpose": "Bars and markers, over 500ms."
+      },
+      {
+        "name": "live-ring",
+        "value": "2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite",
+        "purpose": "The ring around the live dot."
+      },
+      {
+        "name": "state",
+        "value": "150ms",
+        "purpose": "Hover and selection on rows, tiles and tabs."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one thing to do: Save, Add site, Try again.",
+      "html": "<button class=\"ds-btn-primary\">Add site</button>",
+      "css": ".ds-btn-primary { position: relative; isolation: isolate; display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border: 0; border-radius: 12px; background: none; color: var(--primary-foreground); font-family: var(--font-app-sans); font-size: 0.9375rem; font-weight: 500; cursor: pointer; } .ds-btn-primary::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--primary); transition: background-color 100ms ease-out, scale 100ms ease-out; } .ds-btn-primary:hover::before { background: var(--primary-hover); } .ds-btn-primary:active::before { background: var(--primary-active); scale: 0.98; } .ds-btn-primary:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; } .ds-btn-primary:disabled { opacity: 0.6; pointer-events: none; } @media (prefers-reduced-motion: reduce) { .ds-btn-primary:active::before { scale: 1; } }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Period, Filter and lesser actions.",
+      "html": "<button class=\"ds-btn-secondary\">Last 30 days</button>",
+      "css": ".ds-btn-secondary { position: relative; isolation: isolate; display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border: 0; border-radius: 12px; background: none; color: var(--secondary-foreground); font-family: var(--font-app-sans); font-size: 0.9375rem; font-weight: 500; cursor: pointer; } .ds-btn-secondary::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--secondary); transition: background-color 100ms ease-out, scale 100ms ease-out; } .ds-btn-secondary:hover::before { background: var(--secondary-hover); } .ds-btn-secondary:active::before { background: var(--secondary-active); scale: 0.98; } .ds-btn-secondary:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; } .ds-btn-secondary:disabled { opacity: 0.6; pointer-events: none; } @media (prefers-reduced-motion: reduce) { .ds-btn-secondary:active::before { scale: 1; } }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "description": "No fill until hover. See all, Notes and icon buttons.",
+      "html": "<button class=\"ds-btn-ghost\">See all 10</button>",
+      "css": ".ds-btn-ghost { position: relative; isolation: isolate; display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border: 0; border-radius: 12px; background: none; color: var(--muted-foreground); font-family: var(--font-app-sans); font-size: 0.9375rem; font-weight: 500; cursor: pointer; } .ds-btn-ghost::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: transparent; transition: background-color 100ms ease-out, scale 100ms ease-out; } .ds-btn-ghost:hover::before { background: var(--surface-hover); } .ds-btn-ghost:active::before { background: var(--surface-active); scale: 0.98; } .ds-btn-ghost:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; } .ds-btn-ghost:disabled { opacity: 0.6; pointer-events: none; } @media (prefers-reduced-motion: reduce) { .ds-btn-ghost:active::before { scale: 1; } } .ds-btn-ghost:hover { color: var(--foreground); }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A tinted field that works on any surface.",
+      "html": "<input class=\"ds-input\" placeholder=\"example.com\" aria-label=\"Domain\">",
+      "css": ".ds-input { box-sizing: border-box; width: 100%; max-width: 28rem; height: 36px; padding: 8px 12px; border: 1px solid transparent; border-radius: 12px; background: var(--input); color: var(--foreground); font-family: var(--font-app-sans); font-size: 0.9375rem; caret-color: var(--data); } .ds-input::placeholder { color: var(--muted-foreground); opacity: 1; } .ds-input:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; } .ds-input[aria-invalid=true] { outline: 2px solid var(--destructive); outline-offset: -1px; } .ds-input:disabled { opacity: 0.6; }"
+    },
+    {
+      "name": "Site Tabs",
+      "kind": "nav",
+      "refersTo": "site-tab",
+      "description": "The screens of one site. The open one is solid ink.",
+      "html": "<nav class=\"ds-tabs\" aria-label=\"Site\"><a class=\"ds-tab\" href=\"#\" aria-current=\"page\">Overview</a><a class=\"ds-tab\" href=\"#\">Live</a><a class=\"ds-tab\" href=\"#\">Events</a></nav>",
+      "css": ".ds-tabs { display: flex; gap: 4px; } .ds-tab { display: flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 9999px; color: var(--muted-foreground); font-family: var(--font-app-sans); font-size: 0.9375rem; font-weight: 500; text-decoration: none; transition: color 150ms, background-color 150ms; } .ds-tab:hover { color: var(--foreground); background: var(--surface-hover); } .ds-tab:active { background: var(--surface-active); } .ds-tab[aria-current=page] { color: var(--primary-foreground); background: var(--primary); } .ds-tab:focus-visible { outline: 2px solid var(--ring); }"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "filter-chip",
+      "description": "A filter that is on. Clicking takes it off.",
+      "html": "<button class=\"ds-chip\" aria-label=\"Country is India. Remove this filter\"><span class=\"ds-chip-what\">Country is</span> India <svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6 6 18\"/></svg></button>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px 0 12px; border: 0; border-radius: 9999px; background: var(--primary); color: var(--primary-foreground); font-family: var(--font-app-sans); font-size: 0.9375rem; font-weight: 500; cursor: pointer; transition: background-color 100ms ease-out; } .ds-chip-what { opacity: 0.75; } .ds-chip:hover { background: var(--primary-hover); } .ds-chip:active { background: var(--primary-active); } .ds-chip:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }"
+    },
+    {
+      "name": "Slab",
+      "kind": "card",
+      "refersTo": "slab",
+      "description": "The white sheet everything sits on. Never one inside another.",
+      "html": "<section class=\"ds-slab\"><h2 class=\"ds-slab-title\">Where from</h2></section>",
+      "css": ".ds-slab { padding: 24px; border-radius: 18px; background: var(--surface-3); color: var(--foreground); box-shadow: var(--surface-shadow-combined-2); } .ds-slab-title { margin: 0; font-family: var(--font-app-sans); font-size: 1.125rem; line-height: 1.5rem; font-weight: 600; }"
+    },
+    {
+      "name": "Number Tile",
+      "kind": "custom",
+      "refersTo": "figure-tile",
+      "description": "A headline number that also chooses what the chart draws.",
+      "html": "<button class=\"ds-tile\" aria-pressed=\"true\"><span class=\"ds-tile-label\">Visitors</span><span class=\"ds-tile-row\"><span class=\"ds-tile-number\">4,614</span><span class=\"ds-tile-change\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 17 17 7M9 7h8v8\"/></svg>12%</span></span></button>",
+      "css": ".ds-tile { min-width: 128px; padding: 10px 12px; border: 0; border-radius: 16px; background: transparent; color: var(--foreground); font-family: var(--font-app-sans); text-align: left; cursor: pointer; transition: background-color 150ms, scale 150ms; } .ds-tile:hover { background: var(--surface-hover); } .ds-tile:active { scale: 0.98; } .ds-tile[aria-pressed=true] { background: var(--primary); color: var(--primary-foreground); } .ds-tile-label, .ds-tile-change { color: var(--muted-foreground); font-size: 0.8125rem; line-height: 1.15rem; } .ds-tile-label { display: block; } .ds-tile[aria-pressed=true] :is(.ds-tile-label, .ds-tile-change) { color: color-mix(in oklab, var(--primary-foreground) 80%, transparent); } .ds-tile-row { display: flex; align-items: baseline; gap: 8px; } .ds-tile-number { font-size: 1.625rem; line-height: 1.9rem; font-weight: 600; font-variant-numeric: tabular-nums; } .ds-tile-change { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; } .ds-tile:focus-visible { outline: 2px solid var(--ring); } @media (prefers-reduced-motion: reduce) { .ds-tile:active { scale: 1; } }"
+    },
+    {
+      "name": "Bar Row",
+      "kind": "custom",
+      "refersTo": "bar-row",
+      "description": "One source, page or country. Its bar is its share of the top row. Click to filter.",
+      "html": "<button class=\"ds-bar\" aria-pressed=\"false\"><span class=\"ds-bar-fill\" style=\"width: 78%\" aria-hidden=\"true\"></span><span class=\"ds-bar-name\">google.com</span><span class=\"ds-bar-amount\">1,227</span></button>",
+      "css": ".ds-bar { position: relative; display: flex; align-items: center; width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; color: var(--foreground); font-family: var(--font-app-sans); font-size: 0.9375rem; text-align: left; cursor: pointer; transition: background-color 150ms; } .ds-bar:hover { background: var(--surface-hover); } .ds-bar:active { background: var(--surface-active); } .ds-bar[aria-pressed=true] { font-weight: 600; } .ds-bar-fill { position: absolute; top: 2px; bottom: 2px; left: 0; min-width: 8px; border-radius: 12px; background: var(--data-soft); transition: width 500ms cubic-bezier(0.19, 1, 0.22, 1); } .ds-bar-name { position: relative; flex: 1; } .ds-bar-amount { position: relative; font-weight: 500; font-variant-numeric: tabular-nums; } .ds-bar:focus-visible { outline: 2px solid var(--ring); } @media (prefers-reduced-motion: reduce) { .ds-bar-fill { transition: none; } }"
+    },
+    {
+      "name": "Live Dot",
+      "kind": "custom",
+      "description": "People are here right now. Always with words.",
+      "html": "<span class=\"ds-live\"><span class=\"ds-live-dot\"></span>3 here now</span>",
+      "css": ".ds-live { display: inline-flex; align-items: center; gap: 8px; color: var(--live-text); font-family: var(--font-app-sans); font-size: 0.9375rem; font-weight: 500; } .ds-live-dot { position: relative; display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--live); } @media (prefers-reduced-motion: no-preference) { .ds-live-dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--live); animation: ds-live-ring 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite; } } @keyframes ds-live-ring { from { opacity: 0.55; transform: scale(1); } 70%, to { opacity: 0; transform: scale(2.8); } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Shared Timeline",
+    "overview": "Every site is a line, and all the lines share the same dates. Point at a day and one rule crosses them all. Every number on the page changes to that day, in place. There is no grid of site cards, each with its own small chart.\n\nThe page is light grey, the slabs on it are white, and text and controls are near-black ink. Two colors have one job each. Blue is numbers drawn as shapes. Coral is what is happening right now. Everything else is ink or grey, so those two can be seen at a glance.\n\nOne family, Allo, does all the work with size and weight. The look is the owner's Cubby UI theme, with as little changed as possible. The timeline, the chart, the bars and the live dot are this app's own.\n\nA pale green version was tried and turned down on December 31, 2026.",
+    "keyCharacteristics": [
+      "Light grey ground, white slabs, no slab inside a slab.",
+      "Blue for data, coral for now, ink for everything you press or choose.",
+      "One large number, then the lines that explain it.",
+      "Words and numbers change where they are.",
+      "A row's line grows into the chart of the site it opens.",
+      "Light and dark, by the device or by choice."
+    ],
+    "rules": [
+      {
+        "name": "The Blue Is Data Rule",
+        "body": "In the interface, `--data` is only for numbers drawn as shapes: a line, a bar, a point, a scale. Never a button, a link, a heading or a sign that something is good.",
+        "section": "colors"
+      },
+      {
+        "name": "The Happening Now Rule",
+        "body": "Coral is only for what is happening right now, and always comes with words: \"2 now\", \"here now\", \"This minute\", \"Waiting for the first visit\". The logo's dot turns coral too, and the words are then elsewhere on the same page.",
+        "section": "colors"
+      },
+      {
+        "name": "The Solid Ink Rule",
+        "body": "What is selected is solid ink with a label in the opposite tone, never a tint. A tint on a row could be read as a bar.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Verdict Rule",
+        "body": "A change is never green or red. Fewer bounces is good and fewer visits isn't, so an arrow gives the direction and the reader decides. A large change is heavier and in full ink, not colored.",
+        "section": "colors"
+      },
+      {
+        "name": "The Little Changed Rule",
+        "body": "Keep Cubby UI's value unless this app has a reason not to. `theme.css` is the list of reasons.",
+        "section": "colors"
+      },
+      {
+        "name": "The Both Themes Rule",
+        "body": "`theme.css` comes after `styles.css`, so its `:root` also wins from `.dark` there. Any color set on `:root` in `theme.css` needs its own value under `.dark` in the same file. Only one that points at a token with a dark value, as `--primary` points at `--neutral`, can do without.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Tracking Rule",
+        "body": "Never set letter-spacing. Allo's optical size already tightens large text. `--tracking-tight` is 0, so Cubby UI's titles follow along.",
+        "section": "typography"
+      },
+      {
+        "name": "The Steady Numbers Rule",
+        "body": "Numbers that line up or change use `tabular-nums`.",
+        "section": "typography"
+      },
+      {
+        "name": "The Plain Words Rule",
+        "body": "Headings are in words anyone knows: \"Where from\", \"What they read\", \"Main content shows\". The technical name, such as LCP, is small and muted beside it.",
+        "section": "typography"
+      },
+      {
+        "name": "The Same Dates Rule",
+        "body": "All rows share one set of dates and one rule. Each line has its own height by default, and \"Same scale\" gives them all the same one.",
+        "section": "layout"
+      },
+      {
+        "name": "The Nothing Jumps Rule",
+        "body": "New numbers replace old ones in place. Meanwhile the old ones stay, at 60%. A list keeps room for its eight rows from `lg`, and `scrollbar-gutter` is stable.",
+        "section": "layout"
+      },
+      {
+        "name": "The One Sheet Rule",
+        "body": "A slab never holds another slab. Inside one, group with space, a hairline or a well.",
+        "section": "elevation"
+      },
+      {
+        "name": "The In Place Rule",
+        "body": "A number or label that changes while you look uses `TextMorph`. Large numbers use its `roll` mode. Not what changes as you point at a chart: that is many numbers at once and too slow to animate, so it is plain text. The first screen has no `TextMorph` of its own at all. Pointing at a day changes the numbers already there, so no tooltip covers the chart. A tooltip only explains a number or shows a note.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do use `Slab` and `SlabHeader` (`src/components/slab.tsx`) for a new sheet.",
+      "Do use `Change` for any comparison, and say in words what it is compared with.",
+      "Do use `--live-text` for words about now, and `.live-dot` beside them.",
+      "Do pair every color that means something with words, an icon or weight.",
+      "Do give a chart a hidden range slider and spoken values, so it works by keyboard.",
+      "Do give every movement a reduced-motion version. The change still happens, without the travel.",
+      "Do write numbers and dates with `src/lib/format.ts`. It uses one locale, so the server and the browser write the same."
+    ],
+    "donts": [
+      "Don't use `--data` for a button, a link or a good result.",
+      "Don't use coral for a warning, an error or decoration.",
+      "Don't mark a selected row or tile with a tint.",
+      "Don't color a change green or red.",
+      "Don't set letter-spacing.",
+      "Don't set a color on `:root` in `theme.css` without one under `.dark`.",
+      "Don't put a slab inside a slab.",
+      "Don't show zero for something that wasn't measured.",
+      "Don't ease the rule or its dot. They belong to the pointer."
+    ]
+  }
+}

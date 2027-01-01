@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { Filter } from './query'
+import { Filter, MAX_SHARE_FILTERS } from './query'
 import { isTimeZone } from './time'
 
 /** "https://www.example.com/shop" and "example.com" are both example.com. */
@@ -51,7 +51,7 @@ export const SiteChanges = z.strictObject(fields).partial()
 export const ShareInput = z.object({
   name: z.string().trim().min(1).max(100),
   /** Always applied, such as only one country. Visitors of the link can't take them off. */
-  filters: z.array(Filter).max(5).default([]),
+  filters: z.array(Filter).max(MAX_SHARE_FILTERS).default([]),
   password: z.string().min(8).max(200).nullable().default(null),
   /** In ms. */
   expires: z.number().nullable().default(null),

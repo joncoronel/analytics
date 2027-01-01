@@ -1,7 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { exports } from 'cloudflare:workers'
 import { z } from 'zod'
-import type { Note } from '../server/query'
+import { glance, type SiteGlance } from '../server/glance'
+import { Period, type Note } from '../server/query'
 import {
   ShareInput,
   SiteChanges,
@@ -29,6 +30,14 @@ export const getSites = createServerFn({ method: 'GET' })
       })),
     )
   })
+
+export type { SiteGlance }
+
+/** Every site with its numbers over one period, next to the period before. */
+export const getGlance = createServerFn({ method: 'GET' })
+  .middleware([adminOnly])
+  .validator(z.object({ period: Period }))
+  .handler(({ data: { period } }): Promise<SiteGlance[]> => glance(period))
 
 /** Null when there is no such site. */
 export const getSite = createServerFn({ method: 'GET' })

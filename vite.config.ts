@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url'
+import { FontaineTransform } from 'fontaine'
 import { defineConfig } from 'vite'
 import { devtools } from '@tanstack/devtools-vite'
 
@@ -12,6 +14,12 @@ const config = defineConfig({
   plugins: [
     devtools(),
     cloudflare({ viteEnvironment: { name: 'ssr' } }),
+    // Makes "Allo fallback" from the font's own measures (src/fonts.css).
+    FontaineTransform.vite({
+      fallbacks: ['Arial'],
+      resolvePath: (path) =>
+        fileURLToPath(new URL(`./src/${path.replace(/^\.\//, '')}`, import.meta.url)),
+    }),
     tailwindcss(),
     tanstackStart(),
     viteReact(),

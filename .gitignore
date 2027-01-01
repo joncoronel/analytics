@@ -14,3 +14,8 @@ dist-ssr
 __unconfig*
 todos.json
 reviews/
+
+# Screenshots and notes made while designing
+.impeccable/review/
+.impeccable/questions/
+.impeccable/mocks/

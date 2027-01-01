@@ -1,8 +1,8 @@
-import type { Filter, ReportRequest } from './query'
+import { MAX_SHARE_FILTERS, type Filter, type ReportRequest } from './query'
 import type { Site } from './site'
 
 /** More would let anyone with a link keep a site busy with filtered reports. */
-const SHARED_LIMITS = { filters: 5, values: 10, filteredDays: 366 }
+const SHARED_LIMITS = { filters: MAX_SHARE_FILTERS, values: 10, filteredDays: 366 }
 
 export async function runReport(site: Site, request: ReportRequest) {
   switch (request.report) {

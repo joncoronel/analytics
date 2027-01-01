@@ -15,6 +15,11 @@ export async function route(request: Request, app: () => Response | Promise<Resp
   if (isFromElsewhere(request) || !(await isAdmin(request))) {
     return new Response('Sign in first', { status: 403 })
   }
+  if (import.meta.env.DEV && pathname === '/api/dev/seed') {
+    const { seed } = await import('./dev-seed')
+    const timeZone = new URL(request.url).searchParams.get('timeZone') ?? 'UTC'
+    return Response.json(await seed(timeZone))
+  }
   if (pathname === '/api/sites' || pathname.startsWith('/api/sites/')) return handleApi(request)
   return app()
 }

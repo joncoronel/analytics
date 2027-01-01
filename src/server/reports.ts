@@ -317,6 +317,7 @@ export function toBreakdown(totals: Totals, previous: Totals | null): BreakdownR
       value,
       ...toMetrics(sums),
       previousVisitors: previous ? (previous.get(value)?.visitors ?? 0) : null,
+      previousEvents: previous ? (previous.get(value)?.events ?? 0) : null,
     }))
     .sort(
       (a, b) =>

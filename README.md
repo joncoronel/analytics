@@ -11,7 +11,9 @@ pnpm typecheck
 
 Keep the folder's path short. On Windows, `workerd` hangs without an error when its path is over about 260 characters.
 
-Building screens? [docs/backend.md](docs/backend.md) lists every function they can use.
+To see it with something in it, open http://localhost:3000/api/dev/seed while `pnpm dev` runs. It replaces your local sites with five made-up ones and 400 days of made-up visits, and takes about half a minute. It doesn't exist in a deployed app.
+
+Building screens? [docs/backend.md](docs/backend.md) lists every function they can use, and [DESIGN.md](DESIGN.md) says how they look.
 
 ## Track a site
 
@@ -44,7 +46,7 @@ Days that are over are added up once, at 3:00 (`src/server/reports.ts`), so a lo
 
 ## Deploy
 
-1. In Cloudflare Zero Trust, add an Access application for the address, with a policy for yourself. Make these paths public: `/s.js`, `/api/track`, `/api/share/*`, `/share/*` and `/assets/*`.
+1. In Cloudflare Zero Trust, add an Access application for the address, with a policy for yourself. Make these paths public: `/s.js`, `/api/track`, `/api/share/*`, `/share/*`, `/assets/*` and `/icon.svg`.
 2. Put its team address and audience tag in `cloudflare.config.ts` (`ACCESS_TEAM`, `ACCESS_AUDIENCE`). Until then nobody gets in.
 3. For emails, set up a domain in Cloudflare Email Sending, and put an address on it in `EMAIL_FROM`.
 4. `pnpm run deploy`
@@ -60,3 +62,5 @@ Scripts and agents can use the API in `src/server/api.ts` with an Access service
 - `src/server/registry.ts`: the sites, their settings and share links
 - `src/server/jobs.ts`: summaries, reports and alerts, every 5 minutes
 - `src/functions/`: what the dashboard calls
+- `src/routes/`, `src/components/`: the dashboard. `site-overview.tsx` is shared by your sites and shared links
+- `src/theme.css`: this app's look, on top of Cubby UI's theme in `styles.css`

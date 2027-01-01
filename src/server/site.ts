@@ -1,11 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { DurableObject } from 'cloudflare:workers'
 import type { z } from 'zod'
+import { matches } from '../lib/dimensions'
 import { channelOf } from './channel'
 import { migrate } from './migrate'
 import type {
   Breakdown,
   BreakdownInput,
+  Compare,
   Filter,
   Interval,
   Live,
@@ -16,6 +18,7 @@ import type {
   Point,
   PropertiesInput,
   PropertyBreakdown,
+  Period,
   Query,
   ReportRequest,
   Vitals,
@@ -97,6 +100,9 @@ export type Engagement = Sender & {
   scroll: number
   vitals: string | null
 }
+
+type Row = Record<string, SqlStorageValue>
+export type SeedRows = { sessions: Row[]; events: Row[] }
 
 export type SiteConfig = { domain: string; timeZone: string }
 export type SiteStatus = {
@@ -331,8 +337,14 @@ export class Site extends DurableObject {
     return result
   }
 
+  /** The days of a period, in the site's time zone. "All" starts with the first visit. */
+  range(period: Period): DateRange {
+    const today = localDate(Date.now(), this.#configured().timeZone)
+    return resolvePeriod(period, today, this.#firstDay())
+  }
+
   dayCount(query: Query) {
-    return countDays(this.#range(query))
+    return countDays(this.range(query.period))
   }
 
   async overview({
@@ -340,15 +352,17 @@ export class Site extends DurableObject {
     compare,
     interval: wanted,
   }: z.infer<typeof OverviewInput>): Promise<Overview> {
-    const range = this.#range(query)
+    const range = this.range(query.period)
     const interval = wanted ?? defaultInterval(range)
     const reports = this.#reports()
-    const previous = compare && comparedRange(range, compare)
+    const previous = this.#before(range, compare, interval)
     const currencies = await reports.total(range, 'currency', query.filters)
+    const numbers = await this.#numbers(reports, range, interval, query.filters)
     return {
       ...range,
       interval,
-      ...(await this.#numbers(reports, range, interval, query.filters)),
+      ...numbers,
+      current: this.#current(range, interval, numbers.series),
       revenue: [...currencies]
         .map(([currency, sums]) => ({
           currency,
@@ -372,30 +386,23 @@ export class Site extends DurableObject {
 
   async breakdown(input: z.infer<typeof BreakdownInput>): Promise<Breakdown> {
     const { query, dimension, compare } = input
-    const range = this.#range(query)
+    const range = this.range(query.period)
     const reports = this.#reports()
     const current = await reports.total(range, dimension, query.filters)
+    const before = this.#before(range, compare)
     const previous =
-      compare &&
-      (await reports.total(
-        comparedRange(range, compare),
-        dimension,
-        query.filters,
-        this.#untilNow(range),
-      ))
-    const search = input.search.toLowerCase()
-    const rows = toBreakdown(current, previous).filter((row) =>
-      row.value.toLowerCase().includes(search),
-    )
+      before && (await reports.total(before, dimension, query.filters, this.#untilNow(range)))
+    const all = toBreakdown(current, previous)
+    const rows = input.search ? all.filter(({ value }) => matches(dimension, value, input.search)) : all
     return { rows: rows.slice(input.offset, input.offset + input.limit), total: rows.length }
   }
 
   properties({ query, event }: z.infer<typeof PropertiesInput>): Promise<PropertyBreakdown> {
-    return this.#reports().properties(this.#range(query), event, query.filters)
+    return this.#reports().properties(this.range(query.period), event, query.filters)
   }
 
   async vitals({ query }: z.infer<typeof VitalsInput>): Promise<Vitals> {
-    return toVitals(await this.#reports().total(this.#range(query), 'vital', query.filters))
+    return toVitals(await this.#reports().total(this.range(query.period), 'vital', query.filters))
   }
 
   live(): Live {
@@ -428,7 +435,7 @@ export class Site extends DurableObject {
       minutes,
       recent: sql
         .exec<Live['recent'][number]>(
-          `SELECT e.id / 1000 AS time, e.name, e.path, s.country, s.device
+          `SELECT e.id, e.id / 1000 AS time, e.name, e.path, s.country, s.device
            FROM events e JOIN sessions s ON s.id = e.session
            WHERE e.id > ? ORDER BY e.id DESC LIMIT 30`,
           (now - 30 * MINUTE) * 1000,
@@ -449,7 +456,7 @@ export class Site extends DurableObject {
 
   /** Events as they came in, oldest first. `after` is the id of the last one you have. */
   exportEvents(query: Query, after: number, limit: number) {
-    const range = this.#range(query)
+    const range = this.range(query.period)
     const { timeZone } = this.#configured()
     return this.ctx.storage.sql
       .exec<Record<(typeof EXPORT_COLUMNS)[number], string | number | null>>(
@@ -519,6 +526,15 @@ export class Site extends DurableObject {
     return days.length
   }
 
+  /** Writes made-up rows. Only for src/server/dev-seed.ts. */
+  devImport({ sessions, events }: SeedRows) {
+    if (!import.meta.env.DEV) throw new Error('Only with pnpm dev')
+    this.ctx.storage.transactionSync(() => {
+      for (const row of sessions) insert(this.ctx.storage.sql, 'sessions', row)
+      for (const row of events) insert(this.ctx.storage.sql, 'events', row)
+    })
+  }
+
   // Helpers
 
   #configured(): SiteConfig {
@@ -551,9 +567,10 @@ export class Site extends DurableObject {
     return localDate(first ? first / 1000 : Date.now(), timeZone)
   }
 
-  #range(query: Query): DateRange {
-    const today = localDate(Date.now(), this.#configured().timeZone)
-    return resolvePeriod(query.period, today, this.#firstDay())
+  /** Null when it starts before the first visit: a part of a period compares with nothing. */
+  #before(range: DateRange, compare: Compare, interval?: Interval) {
+    const before = compare && comparedRange(range, compare, interval)
+    return before && before.from >= this.#firstDay() ? before : null
   }
 
   /** For a period that ends today: how far today is, in ms. */
@@ -604,6 +621,15 @@ export class Site extends DurableObject {
       })
     }
     return { totals: toMetrics(totals.get('')), series: [...points.values()] }
+  }
+
+  #current({ to }: DateRange, interval: Interval, series: Point[]) {
+    const now = Date.now()
+    const today = localDate(now, this.#configured().timeZone)
+    if (to < today) return null
+    return series.findLastIndex(({ time }) =>
+      interval === 'hour' ? Date.parse(time) <= now : time <= today,
+    )
   }
 
   #liveVisitors(now: number) {
@@ -664,7 +690,7 @@ function liveBounds(now: number): [number, number] {
   return [(now - 6 * HOUR) * 1000, now - LIVE_WINDOW]
 }
 
-function insert(sql: SqlStorage, table: 'sessions' | 'events', row: Record<string, SqlStorageValue>) {
+function insert(sql: SqlStorage, table: 'sessions' | 'events', row: Row) {
   const columns = Object.keys(row)
   sql.exec(
     `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,

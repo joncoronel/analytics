@@ -106,6 +106,16 @@ describe('periods', () => {
     expect(pages.rows).toMatchObject([{ value: '/a', visitors: 1, previousVisitors: 1 }])
   })
 
+  it('compares with nothing from before the first visit', async () => {
+    setTime(NOON - 10 * DAY)
+    await track(site)
+    setTime(NOON)
+    await track(site)
+    expect((await overview(site, { period: '7d' }, { compare: 'previous' })).previous).toBeNull()
+    const five = { from: '2026-12-11', to: '2026-12-15' }
+    expect((await overview(site, { period: five }, { compare: 'previous' })).previous).not.toBeNull()
+  })
+
   it('refuses a period that makes no sense', async () => {
     const ask = (period: unknown) =>
       admin(`/api/sites/${site.id}/report`, {

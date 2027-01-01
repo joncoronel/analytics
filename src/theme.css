@@ -1,0 +1,167 @@
+/*
+ * What this app changes about the Cubby UI theme in styles.css, which is as little as it can.
+ *
+ * Controls are ink, not blue, so that blue has one job: --data is numbers drawn as shapes.
+ * --live is what happens right now, and nothing else.
+ *
+ * This comes after styles.css, so its :root wins from .dark there too. Whatever is set
+ * for light here needs a value for dark here as well.
+ */
+:root {
+  --surface-1: oklch(0.975 0 0);
+  --muted-foreground: oklch(0.49 var(--neutral-chroma) var(--neutral-hue));
+
+  --primary: var(--neutral);
+  --primary-foreground: var(--neutral-foreground);
+  --primary-hover: var(--neutral-hover);
+  --primary-active: var(--neutral-active);
+  --emphasis: var(--neutral);
+  --emphasis-hover: var(--neutral-hover);
+  --emphasis-active: var(--neutral-active);
+  --emphasis-foreground: var(--neutral-foreground);
+
+  --success-foreground: oklch(0.47 0.11 150);
+  --warning-foreground: oklch(0.5 0.11 75);
+
+  --data: oklch(0.6 0.15 237);
+  --data-soft: color-mix(in oklab, var(--data) 14%, transparent);
+  --live: #e0562f;
+  --live-text: oklch(0.53 0.165 36);
+}
+
+.dark {
+  --surface-1: oklch(0.205 var(--neutral-chroma) var(--neutral-hue));
+  --muted-foreground: oklch(0.73 var(--neutral-chroma) var(--neutral-hue));
+
+  --destructive-soft-foreground: color-mix(in oklch, var(--destructive), white 38%);
+  --success-foreground: oklch(0.78 0.13 150);
+  --warning-foreground: oklch(0.8 0.12 85);
+
+  --data: oklch(0.69 0.145 235);
+  --data-soft: color-mix(in oklab, var(--data) 22%, transparent);
+  --live: #e8683f;
+  --live-text: oklch(0.755 0.145 42);
+}
+
+@theme inline {
+  --font-sans: var(--font-app-sans);
+  --color-data: var(--data);
+  --color-data-soft: var(--data-soft);
+  --color-live: var(--live);
+  --color-live-text: var(--live-text);
+
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.15rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.35rem;
+  --text-title: 1.125rem;
+  --text-title--line-height: 1.5rem;
+  --text-figure: 1.625rem;
+  --text-figure--line-height: 1.9rem;
+  --text-display: 2.75rem;
+  --text-display--line-height: 3rem;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    scrollbar-color: var(--scrollbar) transparent;
+    /* Keeps pages with and without a scrollbar in the same place. */
+    scrollbar-gutter: stable;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    min-height: 100dvh;
+    caret-color: var(--data);
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--data) 28%, transparent);
+  }
+  a {
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* What's alive right now. The ring spreads, the dot stays. */
+.live-dot {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--live);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .live-dot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--live);
+    animation: live-ring 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  }
+}
+@keyframes live-ring {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
+
+/* A row's line grows into the chart of the site it opens, and back. */
+::view-transition-group(site-chart),
+::view-transition-group(site-name) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-old(site-chart),
+::view-transition-new(site-chart) {
+  width: 100%;
+  height: 100%;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* Popups (src/lib/popup.ts). In light they're white on white slabs, and Cubby UI's shadow only falls down, so this one has an edge on every side. */
+:root:not(.dark) {
+  --surface-shadow-6:
+    0 0 0 1px oklch(0 0 0 / 0.08), 0 2px 4px -1px oklch(0 0 0 / 0.06),
+    0 12px 32px -4px oklch(0 0 0 / 0.14);
+}
+
+/* Most answers are faster than this, and a placeholder that only flashes is worse than none. */
+[data-slot='skeleton'].skeleton-shimmer {
+  animation:
+    shimmer 1.5s -0.75s linear infinite,
+    skeleton-late 200ms 300ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='skeleton'].skeleton-shimmer {
+    animation: skeleton-late 200ms 300ms both;
+  }
+}
+@keyframes skeleton-late {
+  from {
+    opacity: 0;
+  }
+}
