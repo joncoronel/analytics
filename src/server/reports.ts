@@ -61,10 +61,13 @@ const DAYS_AT_ONCE = 30
 /** Values kept per day and list. What's beyond is too rare to matter in a top list. */
 const MAX_ROWS = 1000
 
+const IS_PAGEVIEW = "e.name = 'pageview'"
+const IS_ACTION = `e.name NOT IN ('${PASSIVE_EVENTS.join("', '")}')`
+
 const EVENT_SUMS = `
   COUNT(DISTINCT s.visitor) AS visitors,
-  COUNT(*) FILTER (WHERE e.name = 'pageview') AS pageviews,
-  COUNT(*) FILTER (WHERE e.name NOT IN ('${PASSIVE_EVENTS.join("', '")}')) AS events,
+  COUNT(*) FILTER (WHERE ${IS_PAGEVIEW}) AS pageviews,
+  COUNT(*) FILTER (WHERE ${IS_ACTION}) AS events,
   SUM(e.engaged) AS engagedMs, COUNT(e.engaged) AS engagedViews,
   SUM(e.scroll) AS scroll, COUNT(e.scroll) AS scrollViews`
 
@@ -73,7 +76,6 @@ const LISTED_SUMS = 'COUNT(DISTINCT s.visitor) AS visitors, COUNT(*) AS events'
 
 const SESSION_SUMS = `
   COUNT(DISTINCT s.visitor) AS visitors, COUNT(*) AS sessions,
-  SUM(s.pageviews) AS pageviews, SUM(s.events) AS events,
   SUM(s.pageviews <= 1 AND s.events = 0) AS bounces,
   SUM(s.last - s.id / 1000) AS ms`
 
@@ -117,7 +119,7 @@ export class Reports {
   ): Promise<Totals> {
     const totals: Totals = new Map()
     if ('start' in range) {
-      addRows(totals, this.window(range, dimension, filters))
+      addRows(totals, await this.window(range, dimension, filters))
       return totals
     }
     await this.eachDay(range, dimension, filters, until, (_, rows) => addRows(totals, rows))
@@ -170,19 +172,23 @@ export class Reports {
 
   /**
    * Any stretch of time. A visit counts when somebody was there in it, and not only when it
-   * started in it: of the last 30 minutes, you want to see everyone. `step` is for "hour".
+   * started in it: of the last 30 minutes, you want to see everyone. So a visit can be in more
+   * than one point. Page views and events are those of this time. `step` is for "hour".
    */
-  window(window: Window, dimension: SummaryDimension, filters: Filter[], step = HOUR): Row[] {
-    return this.#rows(window, dimension, filters, step, dimension !== 'hour')
+  async window(window: Window, dimension: SummaryDimension, filters: Filter[], step = HOUR): Promise<Row[]> {
+    const rows = this.#rows(window, dimension, filters, step)
+    await scheduler.wait(0)
+    return rows
   }
 
   #rows(
     { start, end }: Window,
     dimension: SummaryDimension,
     filters: Filter[],
-    step = HOUR,
-    hasOngoing = false,
+    /** Only for a window: how long a point is. Left out, it's a whole day, and visits count where they start. */
+    step?: number,
   ): Row[] {
+    const isWindow = step !== undefined
     const where = filterSql(filters, start, end)
 
     const events = (value: string, condition: string, sums = EVENT_SUMS) =>
@@ -200,12 +206,24 @@ export class Reports {
     const sessions = (value: string) =>
       this.#sql
         .exec<Row>(
-          `SELECT ${value} AS value, ${SESSION_SUMS} FROM sessions s
-           WHERE s.id >= ? AND s.id < ? AND s.last >= ? ${where.sql}
-           GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ${MAX_ROWS}`,
-          (hasOngoing ? start - LONGEST_VISIT : start) * 1000,
-          end * 1000,
-          start,
+          isWindow
+            ? `SELECT ${value} AS value, ${SESSION_SUMS},
+                 SUM(COALESCE(w.pageviews, 0)) AS pageviews, SUM(COALESCE(w.events, 0)) AS events
+               FROM sessions s LEFT JOIN (
+                 SELECT e.session, COUNT(*) FILTER (WHERE ${IS_PAGEVIEW}) AS pageviews,
+                   COUNT(*) FILTER (WHERE ${IS_ACTION}) AS events
+                 FROM events e WHERE e.id >= ? AND e.id < ? GROUP BY 1
+               ) w ON w.session = s.id
+               WHERE s.id >= ? AND s.id < ? AND s.last >= ? ${where.sql}
+               GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ${MAX_ROWS}`
+            : `SELECT ${value} AS value, ${SESSION_SUMS},
+                 SUM(s.pageviews) AS pageviews, SUM(s.events) AS events
+               FROM sessions s
+               WHERE s.id >= ? AND s.id < ? ${where.sql}
+               GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ${MAX_ROWS}`,
+          ...(isWindow
+            ? [start * 1000, end * 1000, (start - LONGEST_VISIT) * 1000, end * 1000, start]
+            : [start * 1000, end * 1000]),
           ...where.params,
         )
         .toArray()
@@ -226,7 +244,8 @@ export class Reports {
       case 'total':
         return joinRows(sessions("''"), events("''", 'TRUE'), 'sessions')
       case 'hour': {
-        const hour = (id: string) => `CAST((${id} / 1000 - ${start}) / ${step} AS TEXT)`
+        const hour = (id: string) => `CAST((${id} / 1000 - ${start}) / ${step ?? HOUR} AS TEXT)`
+        if (isWindow) return events(hour('e.id'), 'TRUE', `${EVENT_SUMS}, COUNT(DISTINCT e.session) AS sessions`)
         return joinRows(sessions(hour('s.id')), events(hour('e.id'), 'TRUE'), 'events')
       }
       case 'vital':

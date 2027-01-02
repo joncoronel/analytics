@@ -32,11 +32,13 @@ export function SiteChart({ overview, isStale, actions }: { overview: Overview |
   const [metric, setMetric] = useState<Metric>('visitors')
   const series = overview?.series ?? []
   const before = overview?.previous?.series
-  const { index, setIndex, plot, bind, isNewTap } = useScrub(series.length, { last: overview?.current, keepsTap: true })
+  const { index, setIndex, plot, bind, isNewTap } = useScrub(series.length, { last: overview?.current, times: series.map(({ time }) => time), keepsTap: true })
   const point: Point | null = index === null ? null : (series[index] ?? null)
   const interval = overview?.interval ?? 'day'
 
   const current = overview?.current ?? null
+  /** Points after it are still to come. */
+  const newest = Math.max(0, current ?? series.length - 1)
   const isUnfinished = index !== null && index === current
   /** More than two days of them: their labels are days, and each opens its own day. */
   const isHoursOfDays = interval === 'hour' && series.length > 50
@@ -87,7 +89,7 @@ export function SiteChart({ overview, isStale, actions }: { overview: Overview |
         </div>
       </div>
 
-      <div className="text-muted-foreground flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2 px-3 pt-3 text-xs">
+      <div className="text-muted-foreground flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2 px-3 pt-3 text-xs sm:flex-nowrap">
         <p aria-live="polite" className="max-w-full min-w-0 truncate max-sm:flex-1">
           {point ? (
             <span className="text-foreground font-medium">{pointLabel(point.time, interval, true)}</span>
@@ -104,7 +106,7 @@ export function SiteChart({ overview, isStale, actions }: { overview: Overview |
           </p>
         )}
         {/* On a phone the switch needs a line of its own, always, so nothing moves while you point. */}
-        <div className={cn('ml-auto flex items-center gap-3', canShowHours(period) && 'max-sm:w-full max-sm:justify-between')}>
+        <div className={cn('ml-auto flex shrink-0 items-center gap-3', canShowHours(period) && 'max-sm:w-full max-sm:justify-between')}>
           {canShowHours(period) && (
             <ToggleGroup
               size="sm"
@@ -139,7 +141,7 @@ export function SiteChart({ overview, isStale, actions }: { overview: Overview |
               <div data-morph="site-chart" className="absolute inset-0" style={{ viewTransitionName: 'site-chart' }}>
                 <Plot values={values} before={old} max={max} current={current} index={index} className="size-full" />
               </div>
-              {overview.totals.pageviews === 0 && (
+              {overview.totals.visitors === 0 && overview.totals.pageviews === 0 && (
                 <p className="text-muted-foreground absolute inset-0 grid place-items-center">Nobody came by in this period</p>
               )}
               <Notes notes={notes} length={series.length} />
@@ -160,11 +162,11 @@ export function SiteChart({ overview, isStale, actions }: { overview: Overview |
               className="sr-only"
               aria-label="Read the chart"
               min={0}
-              max={Math.max(0, series.length - 1)}
-              value={index ?? series.length - 1}
+              max={newest}
+              value={index ?? newest}
               aria-valuetext={point ? `${pointLabel(point.time, interval, true)}: ${count(point[metric])} ${METRICS.find(([key]) => key === metric)![1].toLowerCase()}` : 'Whole period'}
               onChange={(event) => setIndex(Number(event.target.value))}
-              onFocus={() => setIndex(series.length - 1)}
+              onFocus={() => setIndex(series.length ? newest : null)}
               onKeyDown={(event) => event.key === 'Enter' && open()}
               onBlur={() => setIndex(null)}
             />

@@ -48,16 +48,18 @@ function Home() {
   const { times, sites, silent } = useMemo(() => {
     const answered = (data ?? []).filter((site) => site.overview !== null)
     const aligned = alignSites(answered)
+    const sites = aligned.sites.sort((a, b) => b.overview.totals.visitors - a.overview.totals.visitors)
     return {
-      times: aligned.times,
-      sites: aligned.sites.sort((a, b) => b.overview.totals.visitors - a.overview.totals.visitors),
+      // By the clock of the site that the earlier period is named by too (`pointedBefore`).
+      times: sites.find(({ overview }) => overview.previous)?.overview.series.map(({ time }) => time) ?? aligned.times,
+      sites,
       silent: (data ?? []).filter((site) => site.overview === null),
     }
   }, [data])
 
   const interval = sites[0]?.overview.interval ?? 'day'
   const newest = Math.max(-1, ...sites.map(({ overview }) => overview.current ?? times.length - 1))
-  const { index, setIndex, plot, bind } = useScrub(times.length, { last: newest })
+  const { index, setIndex, plot, bind } = useScrub(times.length, { last: newest, times })
   const pointed = index === null ? undefined : times[index]
   const isOpen = sites.some(({ overview }) => overview.current !== null)
   // The day or hour that is going on isn't over yet, so it can't be compared.

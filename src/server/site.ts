@@ -394,6 +394,9 @@ export class Site extends DurableObject {
     const previous = this.#before(range, compare, interval)
     const currencies = await reports.total(range, 'currency', query.filters)
     const numbers = await this.#numbers(reports, range, interval, query.filters)
+    const earlier =
+      previous &&
+      (await this.#numbers(reports, previous, interval, query.filters, this.#untilNow(range)))
     return {
       ...range,
       interval,
@@ -402,16 +405,12 @@ export class Site extends DurableObject {
       current: this.#current(range, interval, numbers.series),
       revenue: toRevenue(currencies),
       notes: this.notes(range),
-      previous: previous && {
-        ...previous,
-        ...(await this.#numbers(
-          reports,
-          previous,
-          interval,
-          query.filters,
-          this.#untilNow(range),
-        )),
-      },
+      previous: previous &&
+        earlier && {
+          ...previous,
+          totals: earlier.totals,
+          series: interval === 'hour' ? pairHours(numbers.series, earlier.series) : earlier.series,
+        },
     }
   }
 
@@ -428,7 +427,7 @@ export class Site extends DurableObject {
     // The chart has the period before in full, and its totals stop where this one has got to.
     const numbers = async (part: Window) => {
       const whole = { start: part.start, end: part.start + points * step }
-      const rows = new Map(reports.window(whole, 'hour', filters, step).map((row) => [Number(row.value), row]))
+      const rows = new Map((await reports.window(whole, 'hour', filters, step)).map((row) => [Number(row.value), row]))
       return {
         totals: toMetrics((await reports.total(part, 'total', filters)).get('')),
         series: Array.from({ length: points }, (_, i): Point => ({
@@ -805,6 +804,22 @@ export const EXPORT_COLUMNS = [
 /** Visits longer than 6 hours are rare, and this keeps the live view from reading all day. */
 function liveBounds(now: number): [number, number] {
   return [(now - 6 * HOUR) * 1000, now - LIVE_WINDOW]
+}
+
+/**
+ * Gives each hour the one it's compared with: the same hour of the same day, counted from the
+ * start. Days of 23 or 25 hours would otherwise shift all hours after them. An hour that didn't
+ * exist back then gets the one before it.
+ */
+function pairHours(series: Point[], earlier: Point[]): Point[] {
+  const keys = (points: Point[]) => {
+    const days = [...new Set(points.map(({ time }) => time.slice(0, 10)))]
+    return points.map(({ time }) => `${days.indexOf(time.slice(0, 10))} ${time.slice(11, 16)}`)
+  }
+  const known = new Map<string, Point>()
+  for (const [i, key] of keys(earlier).entries()) if (!known.has(key)) known.set(key, earlier[i]!)
+  let last = earlier[0]!
+  return keys(series).map((key) => (last = known.get(key) ?? last))
 }
 
 function toRevenue(currencies: Totals): Overview['revenue'] {
