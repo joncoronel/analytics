@@ -1,6 +1,6 @@
 import { queryOptions, type Query as StoredQuery } from '@tanstack/react-query'
 import { getBreakdown, getLive, getOverview, getProperties, getUptime, getVitals } from '@/functions/reports'
-import { getGlance, getShares, getSite, getSites } from '@/functions/sites'
+import { getGlance, getOwnSites, getShares, getSite, getSites } from '@/functions/sites'
 import type {
   Breakdown,
   Compare,
@@ -117,6 +117,7 @@ export const glanceQuery = (period: Period) =>
     placeholderData: keepSame('glance'),
   })
 export const sitesQuery = queryOptions({ queryKey: ['sites'], queryFn: () => getSites() })
+export const ownSitesQuery = queryOptions({ queryKey: ['own-sites'], queryFn: () => getOwnSites() })
 export const siteQuery = (siteId: string) =>
   queryOptions({ queryKey: ['site', siteId], queryFn: () => getSite({ data: { siteId } }) })
 export const sharesQuery = (siteId: string) =>

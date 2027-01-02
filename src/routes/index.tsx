@@ -174,6 +174,9 @@ function Home() {
                 onBlur={() => setIndex(null)}
               />
             </Slab>
+            <p className="px-4 py-4 text-xs sm:px-6">
+              <Link to="/your-visits" className="text-muted-foreground hover:text-foreground underline transition-colors duration-150">Leave out your own visits</Link>
+            </p>
           </>
         )}
       </main>

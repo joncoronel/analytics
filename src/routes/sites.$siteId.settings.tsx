@@ -1,9 +1,10 @@
 import { Delete02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { InstallScript } from '@/components/install-script'
+import { OwnVisitsButton } from '@/components/own-visits'
 import { ErrorPart } from '@/components/page-states'
 import { useReport } from '@/components/report-context'
 import { Slab } from '@/components/slab'
@@ -20,13 +21,16 @@ import { filterWords } from '@/lib/dimensions'
 import { dayFull } from '@/lib/format'
 import { message } from '@/lib/message'
 import { useOrigin } from '@/lib/origin'
+import { useIsLeftOut } from '@/lib/own-visits'
 import { POPUP } from '@/lib/popup'
-import { sharesQuery, siteQuery } from '@/lib/queries'
+import { ownSitesQuery, sharesQuery, siteQuery } from '@/lib/queries'
 import { MAX_SHARE_FILTERS } from '@/server/query'
 import type { Share, SiteInfo, SiteSettings } from '@/server/settings'
 
 export const Route = createFileRoute('/sites/$siteId/settings')({
-  loader: ({ context, params }) => context.queryClient.ensureQueryData(sharesQuery(params.siteId)).then(() => undefined),
+  loader: async ({ context: { queryClient }, params }) => {
+    await Promise.all([queryClient.ensureQueryData(sharesQuery(params.siteId)), queryClient.ensureQueryData(ownSitesQuery)])
+  },
   component: SettingsPage,
   errorComponent: ErrorPart,
 })
@@ -57,13 +61,7 @@ function SettingsPage() {
       <Uptime site={site} />
       <Mail site={site} />
       <Shares site={site} />
-      <Part title="Your own visits" about="They count like anyone's, unless you turn them off.">
-        <p className="max-w-[60ch]">
-          Open{' '}
-          <a href={`https://${site.domain}/?stats=off`} target="_blank" rel="noreferrer" className="font-medium underline">{site.domain}/?stats=off</a>{' '}
-          once in each browser you use. <span className="text-muted-foreground">Use ?stats=on to count them again.</span>
-        </p>
-      </Part>
+      <OwnVisits siteId={siteId} />
       <Part title="Export" about="Every visit and event, as a CSV file.">
         <a href={`/api/sites/${siteId}/export?period=all`} download className={buttonVariants({ variant: 'secondary' })}>
           Download everything
@@ -84,6 +82,25 @@ function Part({ id, title, about, children }: { id?: string; title: string; abou
       </div>
       <div className="min-w-0 [&>*:first-child]:mt-0">{children}</div>
     </section>
+  )
+}
+
+function OwnVisits({ siteId }: { siteId: string }) {
+  const { data: sites } = useSuspenseQuery(ownSitesQuery)
+  const site = sites.find(({ id }) => id === siteId)
+  const isLeftOut = useIsLeftOut(siteId)
+  return (
+    <Part title="Your own visits" about="They count like anyone's, unless you leave them out. Each browser has its own choice.">
+      {site && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          {isLeftOut && <span>Not counted in this browser</span>}
+          <OwnVisitsButton site={site} />
+        </div>
+      )}
+      <p className="text-muted-foreground mt-3">
+        <Link to="/your-visits" className="text-foreground font-medium underline">Do it for all your sites</Link>
+      </p>
+    </Part>
   )
 }
 

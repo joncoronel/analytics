@@ -3,6 +3,7 @@ import { DurableObject } from 'cloudflare:workers'
 import type { z } from 'zod'
 import { matches } from '../lib/dimensions'
 import { channelOf } from './channel'
+import { isEqual } from './is-equal'
 import { migrate } from './migrate'
 import type {
   Breakdown,
@@ -210,6 +211,27 @@ export class Site extends DurableObject {
     this.#lastId = 0
     this.#seen.clear()
     await this.ctx.storage.deleteAll()
+  }
+
+  // Your own visits
+
+  /**
+   * Goes into the link that leaves out your own visits. Without it, anybody could pass on a
+   * link that stops a site from counting whoever opens it. Made when it's first asked for.
+   */
+  ownerCode(): string {
+    this.#configured()
+    const stored = this.ctx.storage.kv.get<string>('ownerCode')
+    if (stored) return stored
+    const code = randomBytes(16).toString('hex')
+    this.ctx.storage.kv.put('ownerCode', code)
+    return code
+  }
+
+  isOwnerCode(originHost: string, code: string): boolean {
+    if (!this.#owns(originHost)) return false
+    const own = this.ctx.storage.kv.get<string>('ownerCode')
+    return !!own && isEqual(code, own)
   }
 
   // Tracking

@@ -32,7 +32,9 @@ window.stats?.track('purchase', { plan: 'pro' }, { amount: 29, currency: 'USD' }
 
 Properties are texts, numbers, and true or false. Anything else is left out.
 
-Open your site once with `?stats=off` to leave your own visits out in that browser, and with `?stats=on` to count them again. When your app shows a missing page without a 404 status, call `window.stats?.track('404')` there.
+To leave your own visits out, open "Leave out your own visits" under the list of sites, once in every browser you use. Each button opens its site with `?stats=off.CODE`, and the site keeps the choice in its own storage. The code is only in the dashboard, so nobody else can pass on a link that stops a site from counting people. `?stats=on` works without one. Until a browser has the newest script, which can take an hour, the button doesn't work.
+
+When your app shows a missing page without a 404 status, call `window.stats?.track('404')` there.
 
 ### At the site's own address
 

@@ -24,6 +24,8 @@ const Event = z.object({
     .nullish()
     .catch(null),
 })
+/** The owner's, to leave out their own visits. */
+const OwnerCode = z.object({ code: z.string().max(100) })
 const ms = z.number().min(0).max(600_000).optional().catch(undefined)
 const Engagement = z.object({
   view: z.int().positive(),
@@ -41,6 +43,7 @@ const Engagement = z.object({
  * - `{ id, name, url, referrer, props, revenue, currency }`: an event. A page view is
  *   an event named "pageview", and is answered with `{ view }`, its id.
  * - `{ view, engaged, scroll, vitals }`: what was measured while that page was open.
+ * - `{ code }`: asks whether that's the owner's code. 204 is yes, 403 is no.
  *
  * The script sends plain text, so browsers don't ask for permission first (a CORS
  * preflight), which would double the requests.
@@ -75,6 +78,11 @@ export async function handleTrack(request: Request): Promise<Response> {
     originHost: stripWww(origin.hostname),
     ip: visitor.ip,
     userAgent,
+  }
+
+  const owner = OwnerCode.safeParse(json)
+  if (owner.success) {
+    return reply((await site.isOwnerCode(sender.originHost, owner.data.code)) ? 204 : 403)
   }
 
   const engagement = Engagement.safeParse(json)

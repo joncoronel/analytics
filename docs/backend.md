@@ -51,6 +51,7 @@ Things to show well:
 | `getSites`, `getSite` | The sites and their settings. `getSites` adds who's there now and the last event, to show that tracking works |
 | `createSite`, `updateSite`, `deleteSite` | `updateSite` changes only what you give. Deleting is for good |
 | `sendReportNow` | Mails the last 7 days to the site's recipients |
+| `getOwnSites` | The sites, with the code that leaves out your own visits. `OwnVisitsButton` uses it |
 | `addNote`, `deleteNote` | Notes on the chart. They come with `getOverview` |
 | `getShares`, `createShare`, `deleteShare` | Links to a public dashboard, with fixed filters, a password or an end date |
 
