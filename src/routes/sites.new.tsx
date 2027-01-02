@@ -30,6 +30,7 @@ function NewSite() {
       setSite(made)
       void queryClient.invalidateQueries({ queryKey: ['sites'] })
       void queryClient.invalidateQueries({ queryKey: ['glance'] })
+      void queryClient.invalidateQueries({ queryKey: ['own-sites'] })
     },
   })
   const submit = (event: FormEvent) => {

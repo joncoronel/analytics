@@ -221,7 +221,9 @@ export class Site extends DurableObject {
    */
   ownerCode(): string {
     this.#configured()
-    const code = this.ctx.storage.kv.get<string>('ownerCode') ?? randomBytes(16).toString('hex')
+    const stored = this.ctx.storage.kv.get<string>('ownerCode')
+    if (stored) return stored
+    const code = randomBytes(16).toString('hex')
     this.ctx.storage.kv.put('ownerCode', code)
     return code
   }

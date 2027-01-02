@@ -21,6 +21,7 @@ import { filterWords } from '@/lib/dimensions'
 import { dayFull } from '@/lib/format'
 import { message } from '@/lib/message'
 import { useOrigin } from '@/lib/origin'
+import { useIsLeftOut } from '@/lib/own-visits'
 import { POPUP } from '@/lib/popup'
 import { ownSitesQuery, sharesQuery, siteQuery } from '@/lib/queries'
 import { MAX_SHARE_FILTERS } from '@/server/query'
@@ -87,9 +88,15 @@ function Part({ id, title, about, children }: { id?: string; title: string; abou
 function OwnVisits({ siteId }: { siteId: string }) {
   const { data: sites } = useSuspenseQuery(ownSitesQuery)
   const site = sites.find(({ id }) => id === siteId)
+  const isLeftOut = useIsLeftOut(siteId)
   return (
     <Part title="Your own visits" about="They count like anyone's, unless you leave them out. Each browser has its own choice.">
-      {site && <div className="flex"><OwnVisitsButton site={site} /></div>}
+      {site && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          {isLeftOut && <span>Not counted in this browser</span>}
+          <OwnVisitsButton site={site} />
+        </div>
+      )}
       <p className="text-muted-foreground mt-3">
         <Link to="/your-visits" className="text-foreground font-medium underline">Do it for all your sites</Link>
       </p>

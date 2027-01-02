@@ -5,6 +5,7 @@ import { OwnVisitsButton } from '@/components/own-visits'
 import { SiteMark } from '@/components/site-mark'
 import { Slab } from '@/components/slab'
 import { APP_NAME } from '@/lib/app'
+import { useIsLeftOut, type OwnSite } from '@/lib/own-visits'
 import { ownSitesQuery } from '@/lib/queries'
 
 export const Route = createFileRoute('/your-visits')({
@@ -27,14 +28,7 @@ function YourVisits() {
           <Slab className="mt-6">
             <ul className="divide-border divide-y" aria-label="Sites">
               {sites.map((site) => (
-                <li key={site.id} className="flex min-h-18 items-center gap-3 px-4 py-3 sm:px-6">
-                  <SiteMark name={site.name} domain={site.domain} className="size-9 rounded-xl text-sm" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{site.name}</span>
-                    <span className="text-muted-foreground block truncate text-xs">{site.domain}</span>
-                  </span>
-                  <OwnVisitsButton site={site} />
-                </li>
+                <Row key={site.id} site={site} />
               ))}
             </ul>
           </Slab>
@@ -45,5 +39,23 @@ function YourVisits() {
         )}
       </main>
     </>
+  )
+}
+
+function Row({ site }: { site: OwnSite }) {
+  const isLeftOut = useIsLeftOut(site.id)
+  return (
+    <li className="flex min-h-18 items-center gap-3 px-4 py-3 sm:px-6">
+      <SiteMark name={site.name} domain={site.domain} className="size-9 rounded-xl text-sm" />
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 font-medium wrap-anywhere">{site.name}</span>
+        {isLeftOut ? (
+          <span className="block text-xs font-medium">Not counted</span>
+        ) : (
+          <span className="text-muted-foreground block truncate text-xs">{site.domain}</span>
+        )}
+      </span>
+      <OwnVisitsButton site={site} />
+    </li>
   )
 }

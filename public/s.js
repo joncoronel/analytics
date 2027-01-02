@@ -22,12 +22,13 @@
   // Your own visits.
 
   const OFF = 'stats-off'
-  const ignore = () => {
-    window.stats = { track() {} }
-  }
+  /** While a code is being checked, what the page sends waits for the answer. */
+  let isOwner = false
   /** Tells the dashboard that opened this page, and whoever looks at it. */
   const tell = (answer, words) => {
     window.opener?.postMessage({ stats: answer }, '*')
+    // Nothing on this site, or opened from it later, has to reach the dashboard's tab.
+    window.opener = null
     const note = document.createElement('div')
     note.role = 'status'
     note.textContent = words
@@ -43,28 +44,34 @@
   try {
     const address = new URL(location.href)
     const [choice, code] = (address.searchParams.get('stats') ?? '').split('.')
-    if (choice) {
+    if (choice === 'on' || choice === 'off') {
       // So the link isn't passed on by accident.
       address.searchParams.delete('stats')
       history.replaceState(history.state, '', address)
     }
     if (choice === 'off' && code) {
-      ignore()
-      fetch(url, { method: 'POST', body: JSON.stringify({ code }), credentials: 'omit' })
+      isOwner = fetch(url, { method: 'POST', body: JSON.stringify({ code }), credentials: 'omit' })
         .then(({ status }) => {
           if (status !== 204) throw new Error('Not the code of this site')
           localStorage.setItem(OFF, '1')
           tell('off', "Your visits aren't counted in this browser")
+          return true
         })
-        .catch(() => tell('failed', "That didn't work. Try again from the dashboard"))
-      return
+        .catch(() => {
+          // Without the dashboard it's just a link somebody made up, and the visit counts.
+          if (window.opener) tell('failed', "That didn't work. Try again from the dashboard")
+          return false
+        })
     }
     if (choice === 'on') {
       const wasOff = localStorage.getItem(OFF)
       localStorage.removeItem(OFF)
       if (wasOff || window.opener) tell('on', 'Your visits are counted again')
     }
-    if (localStorage.getItem(OFF)) return ignore()
+    if (localStorage.getItem(OFF)) {
+      window.stats = { track() {} }
+      return
+    }
   } catch {
     // No storage here, so there's no choice to remember either.
   }
@@ -73,6 +80,7 @@
   // lets it finish when the page closes. The id makes a second try count once.
   // Never throws, whatever it's given: it runs inside the site's own code.
   const send = async (message, retry) => {
+    if (await isOwner) return
     try {
       const body = JSON.stringify(message)
       return await fetch(url, { method: 'POST', body, keepalive: true, credentials: 'omit' })

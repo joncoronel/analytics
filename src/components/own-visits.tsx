@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/cubby-ui/button'
 import { message } from '@/lib/message'
 import { changeOwnVisits, useIsLeftOut, type OwnSite } from '@/lib/own-visits'
 
-/** Whether your own visits to a site count in this browser, and the button that changes it. */
+/** Stops or starts counting your own visits to a site, in this browser. */
 export function OwnVisitsButton({ site }: { site: OwnSite }) {
   const isLeftOut = useIsLeftOut(site.id)
   const change = useMutation({
@@ -17,17 +17,21 @@ export function OwnVisitsButton({ site }: { site: OwnSite }) {
     },
   })
   if (!site.isTracked) return <span className="text-muted-foreground">No visits yet</span>
+  const words = change.isPending ? 'Waiting for the site' : isLeftOut ? 'Count me again' : "Don't count me"
   return (
-    <span className="flex flex-wrap items-center justify-end gap-y-1">
-      <span className="text-muted-foreground" aria-live="polite">{isLeftOut && <span className="mr-3">Not counted</span>}</span>
+    <>
       <Button
         variant={isLeftOut ? 'ghost' : 'secondary'}
         disabled={change.isPending}
+        focusableWhenDisabled
         onClick={() => change.mutate()}
-        aria-label={`${isLeftOut ? 'Count me again' : "Don't count me"} on ${site.name}`}
+        aria-label={`${words}: ${site.name}`}
       >
-        {change.isPending ? 'Waiting for the site' : isLeftOut ? 'Count me again' : "Don't count me"}
+        {words}
       </Button>
-    </span>
+      <span className="sr-only" aria-live="polite">
+        {change.data && (isLeftOut ? 'Not counted in this browser' : 'Counted again')}
+      </span>
+    </>
   )
 }
