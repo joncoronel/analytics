@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as YourVisitsRouteImport } from './routes/your-visits'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as SitesSiteIdRouteImport } from './routes/sites.$siteId'
 import { Route as SitesNewRouteImport } from './routes/sites.new'
@@ -24,6 +25,11 @@ import { Route as SitesSiteIdUptimeRouteImport } from './routes/sites.$siteId.up
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const YourVisitsRoute = YourVisitsRouteImport.update({
+  id: '/your-visits',
+  path: '/your-visits',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ShareTokenRoute = ShareTokenRouteImport.update({
@@ -79,6 +85,7 @@ const SitesSiteIdUptimeRoute = SitesSiteIdUptimeRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/your-visits': typeof YourVisitsRoute
   '/share/$token': typeof ShareTokenRoute
   '/sites/$siteId': typeof SitesSiteIdRouteWithChildren
   '/sites/new': typeof SitesNewRoute
@@ -92,6 +99,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/your-visits': typeof YourVisitsRoute
   '/share/$token': typeof ShareTokenRoute
   '/sites/new': typeof SitesNewRoute
   '/status/$domain': typeof StatusDomainRoute
@@ -105,6 +113,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/your-visits': typeof YourVisitsRoute
   '/share/$token': typeof ShareTokenRoute
   '/sites/$siteId': typeof SitesSiteIdRouteWithChildren
   '/sites/new': typeof SitesNewRoute
@@ -120,6 +129,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/your-visits'
     | '/share/$token'
     | '/sites/$siteId'
     | '/sites/new'
@@ -133,6 +143,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/your-visits'
     | '/share/$token'
     | '/sites/new'
     | '/status/$domain'
@@ -145,6 +156,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/your-visits'
     | '/share/$token'
     | '/sites/$siteId'
     | '/sites/new'
@@ -159,6 +171,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  YourVisitsRoute: typeof YourVisitsRoute
   ShareTokenRoute: typeof ShareTokenRoute
   SitesSiteIdRoute: typeof SitesSiteIdRouteWithChildren
   SitesNewRoute: typeof SitesNewRoute
@@ -172,6 +185,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/your-visits': {
+      id: '/your-visits'
+      path: '/your-visits'
+      fullPath: '/your-visits'
+      preLoaderRoute: typeof YourVisitsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/share/$token': {
@@ -271,6 +291,7 @@ const SitesSiteIdRouteWithChildren = SitesSiteIdRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  YourVisitsRoute: YourVisitsRoute,
   ShareTokenRoute: ShareTokenRoute,
   SitesSiteIdRoute: SitesSiteIdRouteWithChildren,
   SitesNewRoute: SitesNewRoute,

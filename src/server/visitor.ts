@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers'
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { isEqual } from './is-equal'
 
 /** Where a visitor is. Region and city are names, as far as they're known. */
 export type Visitor = { ip: string; country?: string; region?: string; city?: string }
@@ -37,8 +37,7 @@ export function visitorOf(request: Request): Visitor | null {
 /** A secret of the Worker, and not in cloudflare.config.ts: without it, only forwarding is off. */
 function isForwardKey(key: string) {
   const expected = (env as { FORWARD_KEY?: string }).FORWARD_KEY
-  const hash = (value: string) => createHash('sha256').update(value).digest()
-  return !!expected && timingSafeEqual(hash(key), hash(expected))
+  return !!expected && isEqual(key, expected)
 }
 
 /** Headers can't hold every letter, so names come as in a URL: "S%C3%A3o%20Paulo". */

@@ -7,30 +7,67 @@
 //   window.stats?.track('signup', { plan: 'pro' })
 //   window.stats?.track('purchase', { plan: 'pro' }, { amount: 29, currency: 'USD' })
 //
-// Open your site once with ?stats=off to leave your own visits out in that browser, and
-// with ?stats=on to count them again.
+// To leave your own visits out in a browser, use "Your visits" in the dashboard. It opens the
+// site with ?stats=off and a code that only you have. ?stats=on counts them again.
 ;(() => {
   const script = document.currentScript
   const site = script?.dataset.site
   // Checked by its function: an element with id="stats" is window.stats too.
   if (!site || typeof window.stats?.track === 'function' || navigator.webdriver) return
 
-  const OFF = 'stats-off'
-  try {
-    const choice = new URLSearchParams(location.search).get('stats')
-    if (choice === 'off') localStorage.setItem(OFF, '1')
-    if (choice === 'on') localStorage.removeItem(OFF)
-    if (localStorage.getItem(OFF)) {
-      window.stats = { track() {} }
-      return
-    }
-  } catch {
-    // No storage here, so there's no choice to remember either.
-  }
-
   // At a site's own address the script is /hi_/a.js, and its messages go to /hi_/e.
   const path = new URL(script.src).pathname === '/s.js' ? '/api/track' : 'e'
   const url = new URL(`${path}?site=${site}`, script.src).href
+
+  // Your own visits.
+
+  const OFF = 'stats-off'
+  const ignore = () => {
+    window.stats = { track() {} }
+  }
+  /** Tells the dashboard that opened this page, and whoever looks at it. */
+  const tell = (answer, words) => {
+    window.opener?.postMessage({ stats: answer }, '*')
+    const note = document.createElement('div')
+    note.role = 'status'
+    note.textContent = words
+    note.style.cssText =
+      'all:initial;position:fixed;z-index:2147483647;left:50%;bottom:24px;transform:translateX(-50%);' +
+      'box-sizing:border-box;width:max-content;max-width:calc(100vw - 32px);padding:12px 18px;' +
+      'border-radius:14px;background:#26272b;color:#fff;font:500 15px/1.4 system-ui,sans-serif;' +
+      'box-shadow:0 0 0 1px #fff3,0 8px 24px #0004'
+    // Next to the body and not in it, so it isn't in the way of an app that fills the body.
+    document.documentElement.append(note)
+    setTimeout(() => note.remove(), 10_000)
+  }
+  try {
+    const address = new URL(location.href)
+    const [choice, code] = (address.searchParams.get('stats') ?? '').split('.')
+    if (choice) {
+      // So the link isn't passed on by accident.
+      address.searchParams.delete('stats')
+      history.replaceState(history.state, '', address)
+    }
+    if (choice === 'off' && code) {
+      ignore()
+      fetch(url, { method: 'POST', body: JSON.stringify({ code }), credentials: 'omit' })
+        .then(({ status }) => {
+          if (status !== 204) throw new Error('Not the code of this site')
+          localStorage.setItem(OFF, '1')
+          tell('off', "Your visits aren't counted in this browser")
+        })
+        .catch(() => tell('failed', "That didn't work. Try again from the dashboard"))
+      return
+    }
+    if (choice === 'on') {
+      const wasOff = localStorage.getItem(OFF)
+      localStorage.removeItem(OFF)
+      if (wasOff || window.opener) tell('on', 'Your visits are counted again')
+    }
+    if (localStorage.getItem(OFF)) return ignore()
+  } catch {
+    // No storage here, so there's no choice to remember either.
+  }
 
   // Sent as plain text, which spares a CORS preflight for every visitor. `keepalive`
   // lets it finish when the page closes. The id makes a second try count once.

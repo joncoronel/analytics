@@ -12,6 +12,7 @@ import {
   type SiteInfo,
 } from '../server/settings'
 import type { SiteStatus } from '../server/site'
+import type { OwnSite } from '../lib/own-visits'
 import { adminOnly } from './admin-only'
 
 const registry = () => exports.Registry.getByName('main')
@@ -29,6 +30,20 @@ export const getSites = createServerFn({ method: 'GET' })
         ...site,
         status: await exports.Site.getByName(site.id).status(),
       })),
+    )
+  })
+
+/** Every site, with what it takes to leave out your own visits. */
+export const getOwnSites = createServerFn({ method: 'GET' })
+  .middleware([adminOnly])
+  .handler(async (): Promise<OwnSite[]> => {
+    const sites = await registry().list()
+    return Promise.all(
+      sites.map(async ({ id, name, domain }) => {
+        const site = exports.Site.getByName(id)
+        const [{ lastEvent }, code] = await Promise.all([site.status(), site.ownerCode()])
+        return { id, name, domain, isTracked: lastEvent !== null, code }
+      }),
     )
   })
 

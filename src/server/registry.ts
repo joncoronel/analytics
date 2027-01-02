@@ -1,5 +1,6 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, scryptSync } from 'node:crypto'
 import { DurableObject, exports } from 'cloudflare:workers'
+import { isEqual } from './is-equal'
 import { migrate } from './migrate'
 import type { Filter } from './query'
 import { SiteSettings, type Share, type ShareInput, type SiteInfo } from './settings'
@@ -249,7 +250,4 @@ function hashPassword(password: string) {
 function checkPassword(password: string, stored: string) {
   const [salt = '', hash = ''] = stored.split(':')
   return isEqual(scryptSync(password, salt, 32).toString('hex'), hash)
-}
-function isEqual(a: string, b: string) {
-  return a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 }

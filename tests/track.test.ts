@@ -14,6 +14,7 @@ import {
   post,
   report,
   setTime,
+  siteOf,
   stubFetch,
   track,
   visitorsBy,
@@ -249,6 +250,23 @@ describe("at a site's own address", () => {
     await at(`/api/track?site=${site.id}`, message())
     expect((await overview(site)).totals.visitors).toBe(1)
     expect(await visitorsBy(site, 'country')).toEqual({ NL: 1 })
+  })
+})
+
+describe('your own visits', () => {
+  it('can only be left out with the code of that site', async () => {
+    const status = async (code: string, origin = 'https://example.com', id = site.id) =>
+      (await post(id, { code }, { origin })).status
+    expect(await status('')).toBe(403)
+    const code = await siteOf(site).ownerCode()
+    expect(await siteOf(site).ownerCode()).toBe(code)
+    expect(await status(code)).toBe(204)
+    expect(await status('guess')).toBe(403)
+    expect(await status(code, 'https://evil.com')).toBe(403)
+    const other = await createSite({ domain: 'other.com' })
+    await siteOf(other).ownerCode()
+    expect(await status(code, 'https://other.com', other.id)).toBe(403)
+    expect((await overview(site)).totals).toMatchObject({ visitors: 0, events: 0 })
   })
 })
 
