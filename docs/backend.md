@@ -62,6 +62,8 @@ To add a site, a screen should show this, with the site's id:
 <script defer src="https://YOUR-HOST/s.js" data-site="SITE_ID"></script>
 ```
 
+A site can also serve it from its own address, which blockers leave alone ([README](../README.md#at-the-sites-own-address)).
+
 **Export:** link to `/api/sites/SITE_ID/export?period=30d`. It downloads every event as CSV.
 
 ## Status pages

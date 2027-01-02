@@ -1,6 +1,7 @@
 import { exports } from 'cloudflare:workers'
 import { isbot } from 'isbot'
 import { z } from 'zod'
+import { type Visitor, visitorOf } from './visitor'
 import type { Sender } from './site'
 import { HOUR } from './time'
 import { parseUserAgent } from './user-agent'
@@ -53,6 +54,9 @@ export async function handleTrack(request: Request): Promise<Response> {
   const origin = parseUrl(request.headers.get('origin'))
   if (!siteId || !/^[a-f0-9]{12}$/.test(siteId) || !origin) return reply(403)
 
+  const visitor = visitorOf(request)
+  if (!visitor) return reply(403)
+
   const userAgent = request.headers.get('user-agent') ?? ''
   // Bots get the same answer as people, so they have nothing to work around.
   if (!userAgent || isbot(userAgent)) return reply(204)
@@ -69,7 +73,7 @@ export async function handleTrack(request: Request): Promise<Response> {
   const site = exports.Site.getByName(siteId)
   const sender: Sender = {
     originHost: stripWww(origin.hostname),
-    ip: request.headers.get('cf-connecting-ip') ?? '',
+    ip: visitor.ip,
     userAgent,
   }
 
@@ -108,7 +112,7 @@ export async function handleTrack(request: Request): Promise<Response> {
     campaign: query('utm_campaign'),
     term: query('utm_term'),
     content: query('utm_content'),
-    ...placeOf(request.cf),
+    ...placeOf(visitor),
     ...parseUserAgent(userAgent),
   })
   if (eventId === null) return reply(403)
@@ -118,8 +122,7 @@ export async function handleTrack(request: Request): Promise<Response> {
 }
 
 /** Places are named in full, as there's an Austin in many countries. */
-function placeOf(cf: Request['cf']) {
-  const { country, region, city } = (cf ?? {}) as Record<string, string | undefined>
+function placeOf({ country, region, city }: Visitor) {
   const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(', ')
   return {
     country: clean(country),

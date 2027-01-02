@@ -15,6 +15,10 @@ export async function route(request: Request, app: () => Response | Promise<Resp
   }
   // Open to everyone. Cloudflare Access lets the same addresses through (README.md).
   if (pathname === '/api/track') return handleTrack(request)
+  // The same, at a site's own address (README.md). The script there is a file, so it never
+  // gets here, and nothing else of the app may answer on somebody's site.
+  if (pathname === '/hi_/e') return handleTrack(request)
+  if (pathname.startsWith('/hi_/')) return new Response('Not found', { status: 404 })
   if (pathname.startsWith('/api/share/')) return handleShare(request)
   if (pathname.startsWith('/api/status/')) return handleStatus(request)
   if (pathname.startsWith('/share/') || pathname.startsWith('/status/')) return app()

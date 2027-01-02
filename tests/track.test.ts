@@ -1,3 +1,4 @@
+import { exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SiteInfo } from '../src/server/settings'
 import type { Breakdown, PropertyBreakdown, Vitals } from '../src/server/query'
@@ -200,6 +201,54 @@ describe('time on a page', () => {
     expect((await post(site.id, { view: id, engaged: 9000, scroll: 1 }, other)).status).toBe(403)
     expect((await post(site.id, { view: 123, engaged: 9000, scroll: 1 })).status).toBe(403)
     expect((await overview(site)).totals.engagedSeconds).toBeNull()
+  })
+})
+
+describe("at a site's own address", () => {
+  const at = (path: string, init: RequestInit = {}) =>
+    exports.default.fetch(new Request(`https://example.com${path}`, init))
+  const message = (headers: Record<string, string> = {}, cf: object = { country: 'NL' }) =>
+    ({
+      method: 'POST',
+      headers: { origin: 'https://example.com', 'user-agent': CHROME, 'cf-connecting-ip': '1.1.1.1', ...headers },
+      body: JSON.stringify({ name: 'pageview', url: 'https://example.com/' }),
+      cf,
+    }) as RequestInit
+
+  it('counts visits, and shows nothing else of the app', async () => {
+    expect((await at(`/hi_/e?site=${site.id}`, message())).status).toBe(200)
+    expect(await visitorsBy(site, 'country')).toEqual({ NL: 1 })
+    for (const path of ['/hi_/', '/hi_/sites', '/hi_/api/sites', '/hi_/e/x']) {
+      expect((await at(path)).status).toBe(404)
+    }
+  })
+
+  it('takes the visitor from a server that passes visits on with the key', async () => {
+    const from = (ip: string, key = 'the-key') =>
+      message({
+        'cf-connecting-ip': '76.76.21.21',
+        'x-forward-key': key,
+        'x-visitor-ip': ip,
+        'x-visitor-country': 'BR',
+        'x-visitor-region': 'SP',
+        'x-visitor-city': 'S%C3%A3o%20Paulo',
+      }, { country: 'US', region: 'Virginia', city: 'Ashburn' })
+    const path = `/api/track?site=${site.id}`
+    expect((await at(path, from('2.2.2.2'))).status).toBe(200)
+    expect((await at(path, from('2.2.2.2'))).status).toBe(200)
+    expect((await at(path, from('3.3.3.3'))).status).toBe(200)
+    for (const wrong of [from('4.4.4.4', 'guess'), from('4.4.4.4', ''), from('')]) {
+      expect((await at(path, wrong)).status).toBe(403)
+    }
+    expect((await overview(site)).totals).toMatchObject({ visitors: 2, pageviews: 3 })
+    expect(await visitorsBy(site, 'city')).toEqual({ 'São Paulo, SP, BR': 2 })
+  })
+
+  it("doesn't believe such headers without a key", async () => {
+    await at(`/api/track?site=${site.id}`, message({ 'x-visitor-ip': '5.5.5.5', 'x-visitor-country': 'BR' }))
+    await at(`/api/track?site=${site.id}`, message())
+    expect((await overview(site)).totals.visitors).toBe(1)
+    expect(await visitorsBy(site, 'country')).toEqual({ NL: 1 })
   })
 })
 
