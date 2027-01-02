@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/sites/$siteId')({
   validateSearch: SiteSearch,
-  search: { middlewares: [retainSearchParams(['period', 'compare', 'filters'])] },
+  search: { middlewares: [retainSearchParams(['period', 'compare', 'by', 'filters'])] },
   loader: async ({ context: { queryClient }, params: { siteId } }) => {
     const [site] = await Promise.all([queryClient.ensureQueryData(siteQuery(siteId)), queryClient.ensureQueryData(sitesQuery)])
     if (!site) throw notFound()

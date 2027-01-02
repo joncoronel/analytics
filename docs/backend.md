@@ -25,11 +25,11 @@ await getBreakdown({ data: { siteId, query, dimension: 'page', limit: 10 } })
 | `getUptime` | Whether the site answered: its state now, the last 90 days, the share of checks answered over 7, 30 and 90 days, and the outages |
 | `getLive` | Who's there now, page views in the last 30 minutes, and the newest events. Ask again every 5 to 10 seconds |
 
-**Periods:** `today`, `yesterday`, `7d`, `30d`, `90d`, `month`, `last_month`, `year`, `12mo`, `all`, or `{ from, to }` with days such as `2026-12-31`. Days are those of the site's time zone.
+**Periods:** `30m`, `24h`, `today`, `yesterday`, `7d`, `30d`, `90d`, `month`, `last_month`, `year`, `12mo`, `all`, or `{ from, to }` with days such as `2026-12-31`. Days are those of the site's time zone. `30m` and `24h` aren't days: they end at this moment, and start on a whole minute or hour, so the last point is the one going on. They count everyone who was there, also in visits that had started before. Ask again now and then (`refreshEvery`).
 
 **Comparing:** `compare` is `previous`, `year` or `null`. When the period ends today, the earlier totals stop at the same time of day. The earlier chart shows its days in full. When the earlier period starts before the site's first visit, there is nothing to compare with: `previous`, `previousVisitors` and `previousEvents` are `null`. When the points are months, as they are for periods over 92 days, the comparison is by whole months, so January stands next to a month and not next to parts of two.
 
-**Chart points:** `interval` is `hour`, `day`, `week` or `month`, and is picked for you when left out. Empty hours and days are included. `current` is the place of the point that is going on now: don't draw or compare the ones after it. It's `null` when the period is over.
+**Chart points:** `interval` is `hour`, `day`, `week` or `month`, and is picked for you when left out. `30m` always has minutes and `24h` hours. Empty hours and days are included. `current` is the place of the point that is going on now: don't draw or compare the ones after it. It's `null` when the period is over.
 
 **Dimensions:** `source`, `channel`, `referrer`, `medium`, `campaign`, `term`, `content`, `country`, `region`, `city`, `browser`, `os`, `device`, `entry`, `exit`, `page`, `event`, `missing_page`. Channels are AI, Search, Social, Email, Paid, Referral and Direct.
 

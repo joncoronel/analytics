@@ -14,8 +14,8 @@ import { useReport } from './report-context'
 
 /** Notes say what happened on a day, such as a launch. They show as flags under the chart. */
 export function NoteButton({ siteId }: { siteId: string }) {
-  const { source, query, compare } = useReport()
-  const { data } = useQuery(overviewQuery(source, query, compare))
+  const { source, query, compare, interval } = useReport()
+  const { data } = useQuery(overviewQuery(source, query, compare, interval))
   const queryClient = useQueryClient()
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['overview', source] })
   const failed = (title: string) => () => message.error({ title, description: 'Check your connection and try again.' })

@@ -8,6 +8,24 @@ export const DAY = 24 * HOUR
 export type DateString = string
 export type DateRange = { from: DateString; to: DateString }
 
+/** From one moment up to another, in ms. */
+export type Window = { start: number; end: number }
+
+/** Periods that end now, and the points of their chart. */
+export const ROLLING = {
+  '30m': { points: 30, step: MINUTE, interval: 'minute' },
+  '24h': { points: 24, step: HOUR, interval: 'hour' },
+} as const
+export type RollingPeriod = keyof typeof ROLLING
+export const isRolling = (period: Period): period is RollingPeriod =>
+  typeof period === 'string' && period in ROLLING
+
+/** Starts on a whole minute or hour, so the last point is the one that's going on. */
+export function rollingWindow(period: RollingPeriod, now: number): Window {
+  const { points, step } = ROLLING[period]
+  return { start: (Math.floor(now / step) - points + 1) * step, end: now + 1 }
+}
+
 export function isTimeZone(value: string) {
   try {
     Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(value)
@@ -46,7 +64,7 @@ export function daysBetween(range: DateRange): DateString[] {
   return Array.from({ length: countDays(range) }, (_, i) => addDays(range.from, i))
 }
 
-export function resolvePeriod(period: Period, today: DateString, first: DateString): DateRange {
+export function resolvePeriod(period: Exclude<Period, RollingPeriod>, today: DateString, first: DateString): DateRange {
   if (typeof period === 'object') return period
   const date = Temporal.PlainDate.from(today)
   const back = (duration: Temporal.DurationLike) => date.subtract(duration).toString()

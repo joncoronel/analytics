@@ -322,7 +322,8 @@ Pills, 36px tall, in muted ink. The open one is solid ink. Live has the coral do
 - The axis starts at zero and ends at a round number (`niceMax`), with five hairlines at 7% and the lowest at 20%.
 - The part that is still being counted is dotted, and the text says "so far" instead of a change.
 - The period before is a thin muted line with a label.
-- Clicking a day opens that day. On a phone the first tap reads it and the second opens it.
+- From 3 to 7 days, a switch picks Days or Hours. In hours the dates stand under the start of each day.
+- Clicking a day opens that day, and so does an hour among several days. On a phone the first tap reads it and the second opens it.
 - The chart is 288px tall, 224px on a phone.
 
 ### Bar lists

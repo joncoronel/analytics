@@ -12,7 +12,7 @@ import { SiteMark } from '@/components/site-mark'
 import { Slab } from '@/components/slab'
 import { Button, buttonVariants } from '@/components/ui/cubby-ui/button'
 import { Switch } from '@/components/ui/cubby-ui/switch/switch'
-import type { Interval, Overview } from '@/server/query'
+import type { Overview } from '@/server/query'
 import { alignSites } from '@/lib/align'
 import { useScrub } from '@/lib/chart'
 import { count, inWords, pointLabel } from '@/lib/format'
@@ -185,7 +185,7 @@ function Home() {
 }
 
 /** The dates all rows share, each under its own day. */
-function Dates({ times, interval, isOpen, className }: { times: string[]; interval: Interval; isOpen: boolean; className?: string }) {
+function Dates({ times, interval, isOpen, className }: { times: string[]; interval: Overview['interval']; isOpen: boolean; className?: string }) {
   const last = times.length - 1
   if (last < 1) return null
   return (
@@ -216,7 +216,7 @@ function Row({ site, index, max }: RowProps) {
   const isNew = status.lastEvent === null
   const isLast = lastSite() === site.id
   const values = overview.series.map((point) => point.visitors)
-  const notes = overview.interval === 'hour' ? new Map<number, string[]>() : notesByPoint(overview)
+  const notes = notesByPoint(overview)
   const note = index === null ? undefined : notes.get(index)?.join('. ')
   const open = (event: MouseEvent<HTMLElement>) => {
     rememberSite(site.id)

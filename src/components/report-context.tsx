@@ -10,6 +10,8 @@ type Report = {
   filters: Filter[]
   query: Query
   compare: Compare
+  /** Hours where the chart would pick days. */
+  interval?: 'hour'
   change: (search: Partial<SiteSearch>) => void
   /** Adds the filter, or takes it off when it's already there. */
   toggle: (filter: Filter) => void
@@ -33,7 +35,7 @@ export function ReportProvider({
   children: ReactNode
 }) {
   const report = useMemo<Report>(() => {
-    const { query, compare } = reportOf(search)
+    const { query, compare, interval } = reportOf(search)
     const { period, filters } = query
     const most = 'share' in source ? MAX_SHARE_FILTERS : MAX_FILTERS
     const same = (a: Filter) => (b: Filter) => JSON.stringify(a) === JSON.stringify(b)
@@ -43,6 +45,7 @@ export function ReportProvider({
       filters,
       query,
       compare,
+      interval,
       change,
       isOn: (filter) => filters.some(same(filter)),
       isFull: filters.length >= most,

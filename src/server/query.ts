@@ -51,9 +51,12 @@ export const Filter = z.discriminatedUnion('dimension', [
 ])
 export type Filter = z.infer<typeof Filter>
 
-/** Days are those of the site's time zone, and `to` is included. */
+/**
+ * Days are those of the site's time zone, and `to` is included. `30m` and `24h` aren't days: they
+ * end at this very moment (rollingWindow in src/server/time.ts).
+ */
 export const Period = z.union([
-  z.enum(['today', 'yesterday', '7d', '30d', '90d', 'month', 'last_month', 'year', '12mo', 'all']),
+  z.enum(['30m', '24h', 'today', 'yesterday', '7d', '30d', '90d', 'month', 'last_month', 'year', '12mo', 'all']),
   z
     .object({ from: z.iso.date(), to: z.iso.date() })
     .refine(({ from, to }) => from <= to, 'from must not be after to')
@@ -78,7 +81,7 @@ export type Interval = z.infer<typeof Interval>
 export const OverviewInput = z.object({
   query: Query.prefault({}),
   compare: Compare,
-  /** Left out: hours up to 2 days, days up to 92 days, and months beyond. */
+  /** Left out: hours up to 2 days, days up to 92 days, and months beyond. `30m` and `24h` have their own. */
   interval: Interval.optional(),
 })
 export const BreakdownInput = z.object({
@@ -122,7 +125,9 @@ export type Note = { id: number; date: string; text: string }
 export type Overview = {
   from: string
   to: string
-  interval: Interval
+  interval: Interval | 'minute'
+  /** Ends now, and not at the end of a day. Sites then share moments, whatever their time zones. */
+  isRolling: boolean
   totals: Metrics
   series: Point[]
   /** Which point of the series is going on now. Later ones are still to come. Null when the period is over. */

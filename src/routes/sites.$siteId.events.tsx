@@ -36,10 +36,10 @@ export const Route = createFileRoute('/sites/$siteId/events')({
 const EXAMPLE = `window.stats?.track('signup', { plan: 'pro' })`
 
 function EventsPage() {
-  const { source, query, compare } = useReport()
+  const { source, query, compare, interval } = useReport()
   const preload = usePreload()
   const { data, error, refetch, isPlaceholderData } = useQuery(eventsQuery(source, query))
-  const { data: overview } = useQuery(overviewQuery(source, query, compare))
+  const { data: overview } = useQuery(overviewQuery(source, query, compare, interval))
   const [chosen, setChosen] = useState<string | null>(null)
   const rows = data?.rows
   const event = rows?.find(({ value }) => value === chosen) ?? rows?.[0]

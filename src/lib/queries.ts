@@ -1,6 +1,7 @@
 import { queryOptions, type Query as StoredQuery } from '@tanstack/react-query'
 import { getBreakdown, getLive, getOverview, getProperties, getUptime, getVitals } from '@/functions/reports'
 import { getGlance, getOwnSites, getShares, getSite, getSites } from '@/functions/sites'
+import { refreshEvery } from '@/lib/period'
 import type {
   Breakdown,
   Compare,
@@ -43,13 +44,14 @@ const keepSame =
       ? previous
       : undefined
 
-export const overviewQuery = (source: Source, query: Query, compare: Compare) =>
+export const overviewQuery = (source: Source, query: Query, compare: Compare, interval?: 'hour') =>
   queryOptions({
-    queryKey: ['overview', source, query, compare],
+    queryKey: ['overview', source, query, compare, interval],
     queryFn: (): Promise<Overview> =>
       'site' in source
-        ? getOverview({ data: { siteId: source.site, query, compare } })
-        : askShare(source.share, { report: 'overview', query, compare }),
+        ? getOverview({ data: { siteId: source.site, query, compare, interval } })
+        : askShare(source.share, { report: 'overview', query, compare, interval }),
+    refetchInterval: refreshEvery(query.period),
     placeholderData: keepSame('overview', source),
   })
 
@@ -66,6 +68,7 @@ export const breakdownQuery = (
       'site' in source
         ? getBreakdown({ data: { siteId: source.site, query, dimension, ...options } })
         : askShare(source.share, { report: 'breakdown', query, dimension, ...options }),
+    refetchInterval: refreshEvery(query.period),
     placeholderData: keepSame('breakdown', source, dimension),
   })
 
@@ -81,6 +84,7 @@ export const propertiesQuery = (source: Source, query: Query, event: string) =>
       'site' in source
         ? getProperties({ data: { siteId: source.site, query, event } })
         : askShare(source.share, { report: 'properties', query, event }),
+    refetchInterval: refreshEvery(query.period),
     placeholderData: keepSame('properties', source, event),
   })
 
@@ -91,6 +95,7 @@ export const vitalsQuery = (source: Source, query: Query) =>
       'site' in source
         ? getVitals({ data: { siteId: source.site, query } })
         : askShare(source.share, { report: 'vitals', query }),
+    refetchInterval: refreshEvery(query.period),
     placeholderData: keepSame('vitals', source),
   })
 
@@ -113,7 +118,7 @@ export const glanceQuery = (period: Period) =>
   queryOptions({
     queryKey: ['glance', period],
     queryFn: () => getGlance({ data: { period } }),
-    refetchInterval: 60_000,
+    refetchInterval: refreshEvery(period) || 60_000,
     placeholderData: keepSame('glance'),
   })
 export const sitesQuery = queryOptions({ queryKey: ['sites'], queryFn: () => getSites() })

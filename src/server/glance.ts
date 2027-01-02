@@ -2,7 +2,7 @@ import { exports } from 'cloudflare:workers'
 import { OverviewInput, type Overview, type Period } from './query'
 import type { SiteInfo } from './settings'
 import type { SiteStatus } from './site'
-import { countDays, defaultInterval } from './time'
+import { countDays, defaultInterval, isRolling } from './time'
 
 /** `status` and `overview` are null when the site didn't answer. */
 export type SiteGlance = SiteInfo &
@@ -23,7 +23,7 @@ export async function glance(period: Period): Promise<SiteGlance[]> {
   const shared = ranges.map((range) => ({ ...range, from: from ?? range.from }))
   // It may be a day later for some sites, and then only they would get days instead of hours.
   const longest = shared.sort((a, b) => countDays(b) - countDays(a)).at(0)
-  const interval = longest && defaultInterval(longest)
+  const interval = longest && !isRolling(period) ? defaultInterval(longest) : undefined
   return Promise.all(
     asked.map(async ({ site, stub, range }): Promise<SiteGlance> => {
       try {

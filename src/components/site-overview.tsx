@@ -10,8 +10,8 @@ import { Slab } from './slab'
 
 /** One site in full. Used for your own sites and for shared links. */
 export function SiteOverview({ actions, events }: { actions?: ReactNode; events?: ReactNode }) {
-  const { source, query, compare } = useReport()
-  const { data, error, refetch, isPlaceholderData } = useQuery(overviewQuery(source, query, compare))
+  const { source, query, compare, interval } = useReport()
+  const { data, error, refetch, isPlaceholderData } = useQuery(overviewQuery(source, query, compare, interval))
   const queryClient = useQueryClient()
   // A shared link's password has to be given again, so its page asks for it.
   const isLocked = error instanceof ReportError && error.status === 401

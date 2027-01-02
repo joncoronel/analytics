@@ -8,7 +8,7 @@ import {
   type SessionDimension,
   type Vitals,
 } from './query'
-import { HOUR, addDays, dayBounds, daysBetween, type DateRange, type DateString } from './time'
+import { HOUR, addDays, dayBounds, daysBetween, type DateRange, type DateString, type Window } from './time'
 
 /** What a day is added up by. The last four aren't lists people see as such. */
 type SummaryDimension = Dimension | 'total' | 'hour' | 'currency' | 'vital'
@@ -110,12 +110,16 @@ export class Reports {
    * unfinished day with the same part of another.
    */
   async total(
-    range: DateRange,
+    range: DateRange | Window,
     dimension: SummaryDimension,
     filters: Filter[],
     until?: number,
   ): Promise<Totals> {
     const totals: Totals = new Map()
+    if ('start' in range) {
+      addRows(totals, this.window(range, dimension, filters))
+      return totals
+    }
     await this.eachDay(range, dimension, filters, until, (_, rows) => addRows(totals, rows))
     return totals
   }
@@ -160,9 +164,25 @@ export class Reports {
 
   /** One day, from the visits and events themselves. */
   day(date: DateString, dimension: SummaryDimension, filters: Filter[], until?: number): Row[] {
-    const bounds = dayBounds(date, this.#timeZone)
-    const start = bounds.start
-    const end = until === undefined ? bounds.end : Math.min(bounds.end, start + until)
+    const { start, end } = dayBounds(date, this.#timeZone)
+    return this.#rows({ start, end: until === undefined ? end : Math.min(end, start + until) }, dimension, filters)
+  }
+
+  /**
+   * Any stretch of time. A visit counts when somebody was there in it, and not only when it
+   * started in it: of the last 30 minutes, you want to see everyone. `step` is for "hour".
+   */
+  window(window: Window, dimension: SummaryDimension, filters: Filter[], step = HOUR): Row[] {
+    return this.#rows(window, dimension, filters, step, dimension !== 'hour')
+  }
+
+  #rows(
+    { start, end }: Window,
+    dimension: SummaryDimension,
+    filters: Filter[],
+    step = HOUR,
+    hasOngoing = false,
+  ): Row[] {
     const where = filterSql(filters, start, end)
 
     const events = (value: string, condition: string, sums = EVENT_SUMS) =>
@@ -181,10 +201,11 @@ export class Reports {
       this.#sql
         .exec<Row>(
           `SELECT ${value} AS value, ${SESSION_SUMS} FROM sessions s
-           WHERE s.id >= ? AND s.id < ? ${where.sql}
+           WHERE s.id >= ? AND s.id < ? AND s.last >= ? ${where.sql}
            GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ${MAX_ROWS}`,
-          start * 1000,
+          (hasOngoing ? start - LONGEST_VISIT : start) * 1000,
           end * 1000,
+          start,
           ...where.params,
         )
         .toArray()
@@ -205,7 +226,7 @@ export class Reports {
       case 'total':
         return joinRows(sessions("''"), events("''", 'TRUE'), 'sessions')
       case 'hour': {
-        const hour = (id: string) => `CAST((${id} / 1000 - ${start}) / ${HOUR} AS TEXT)`
+        const hour = (id: string) => `CAST((${id} / 1000 - ${start}) / ${step} AS TEXT)`
         return joinRows(sessions(hour('s.id')), events(hour('e.id'), 'TRUE'), 'events')
       }
       case 'vital':
@@ -227,11 +248,15 @@ export class Reports {
   }
 
   /** The properties an event was sent with, and the values of each. */
-  async properties(range: DateRange, event: string, filters: Filter[]): Promise<PropertyBreakdown> {
+  async properties(range: DateRange | Window, event: string, filters: Filter[]): Promise<PropertyBreakdown> {
     const keys = new Map<string, Totals>()
-    for (const day of daysBetween(range)) {
-      if (day < this.#known.from || day > this.#known.to) continue
-      const { start, end } = dayBounds(day, this.#timeZone)
+    const windows =
+      'start' in range
+        ? [range]
+        : daysBetween(range)
+            .filter((day) => day >= this.#known.from && day <= this.#known.to)
+            .map((day) => dayBounds(day, this.#timeZone))
+    for (const { start, end } of windows) {
       const where = filterSql(filters, start, end)
       const rows = this.#sql
         .exec<Row & { key: string }>(

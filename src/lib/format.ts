@@ -56,8 +56,13 @@ export const month = formatter({ month: 'short', year: 'numeric' })
 export const monthShort = formatter({ month: 'short' })
 export const hour = formatter({ hour: 'numeric' })
 
-export function pointLabel(time: string, interval: 'hour' | 'day' | 'week' | 'month', isLong = false) {
-  if (interval === 'hour') return isLong ? `${dayLong(time)}, ${hour(time)}` : hour(time)
+export function pointLabel(time: string, interval: 'minute' | 'hour' | 'day' | 'week' | 'month', isLong = false) {
+  if (interval === 'minute') return hour12(time)
+  if (interval === 'hour') {
+    // Some time zones are half an hour off the others, and then so are the last 24 hours.
+    const at = time.slice(14, 16) === '00' ? hour(time) : hour12(time)
+    return isLong ? `${dayLong(time)}, ${at}` : at
+  }
   if (interval === 'month') return isLong ? month(time) : monthShort(time)
   if (interval === 'week') return isLong ? `Week of ${dayShort(time)}` : dayShort(time)
   return isLong ? dayLong(time) : dayShort(time)

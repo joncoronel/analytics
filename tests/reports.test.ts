@@ -63,6 +63,44 @@ describe('periods', () => {
     expect(await overview(site, { period: 'all' })).toMatchObject({ from: '2026-12-15' })
   })
 
+  it('looks back from this moment for 30 minutes and 24 hours', async () => {
+    const at = async (minutesAgo: number, ip: string, path = '/') => {
+      setTime(NOON - minutesAgo * MINUTE)
+      await track(site, { ip, path })
+    }
+    await at(60 * 60, '9.9.9.9')
+    await at(25 * 60, '1.1.1.1')
+    await at(40, '2.2.2.2', '/start')
+    await at(15, '2.2.2.2', '/next')
+    await at(0, '3.3.3.3')
+
+    const day = await overview(site, { period: '24h' }, { compare: 'previous' })
+    expect(day).toMatchObject({ interval: 'hour', isRolling: true, current: 23, from: '2026-12-14', to: '2026-12-15' })
+    expect(day.series).toHaveLength(24)
+    expect(day.series.at(-1)).toMatchObject({ time: '2026-12-15T12:00+00:00', visitors: 1, pageviews: 1 })
+    expect(day.totals).toMatchObject({ visitors: 2, sessions: 2, pageviews: 3 })
+    expect(day.previous!.totals).toMatchObject({ visitors: 1, pageviews: 1 })
+
+    const half = await overview(site, { period: '30m' }, { compare: 'previous' })
+    expect(half).toMatchObject({ interval: 'minute', current: 29 })
+    expect(half.series).toHaveLength(30)
+    expect(half.series[14]).toMatchObject({ time: '2026-12-15T11:45+00:00', visitors: 1, pageviews: 1 })
+    // Who was already there counts too, with only what they did since.
+    expect(half.totals).toMatchObject({ visitors: 2, sessions: 2, pageviews: 2 })
+    expect(half.previous!.totals).toMatchObject({ visitors: 1, pageviews: 1 })
+    expect(await visitorsBy(site, 'page', { period: '30m' })).toEqual({ '/': 1, '/next': 1 })
+    expect(await visitorsBy(site, 'entry', { period: '30m' })).toEqual({ '/': 1, '/start': 1 })
+    const filters = [{ dimension: 'page', values: ['/start'] }]
+    expect((await overview(site, { period: '30m', filters })).totals.visitors).toBe(1)
+    const csv = await (await admin(`/api/sites/${site.id}/export?period=30m`)).text()
+    expect(csv.trim().split('\n')).toHaveLength(3)
+  })
+
+  it('compares the last 24 hours with nothing when there was nothing yet', async () => {
+    await track(site)
+    expect((await overview(site, { period: '24h' }, { compare: 'previous' })).previous).toBeNull()
+  })
+
   it("uses the days of the site's time zone", async () => {
     const newYork = await createSite({ timeZone: 'America/New_York' })
     setTime(Date.UTC(2026, 11, 15, 4, 30)) // 23:30 the day before
