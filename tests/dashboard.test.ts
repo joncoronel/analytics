@@ -138,6 +138,20 @@ describe('all sites', () => {
     expect(sites.map(({ overview }) => overview.current).sort()).toEqual([6, 7])
   })
 
+  it('share the same moments in the last 24 hours, whatever their time zones', async () => {
+    setTime(Date.UTC(2026, 11, 15, 2))
+    const here = await createSite({ name: 'Here' })
+    const there = await createSite({ name: 'There', timeZone: 'America/New_York' })
+    await track(here)
+    await track(there)
+    const { times, sites } = await answered('24h', [here, there])
+    expect(times).toHaveLength(24)
+    for (const { overview } of sites) {
+      expect(overview.current).toBe(23)
+      expect(overview.series.at(-1)?.visitors).toBe(1)
+    }
+  })
+
   it('all show hours or all show days', async () => {
     setTime(Date.UTC(2026, 11, 3, 2)) // The 3rd, and still the 2nd in New York.
     const here = await createSite({ name: 'Here' })

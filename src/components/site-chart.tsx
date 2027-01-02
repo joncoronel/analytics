@@ -3,10 +3,11 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { useState, type ReactNode } from 'react'
 import { Skeleton } from '@/components/ui/cubby-ui/skeleton/skeleton'
 import { TextMorph } from '@/components/ui/cubby-ui/text-morph/text-morph'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/cubby-ui/toggle-group'
 import { niceMax, useScrub } from '@/lib/chart'
 import { count, duration, percent, pointLabel, short } from '@/lib/format'
 import { notesByPoint } from '@/lib/notes'
-import { beforeWords, periodLabel } from '@/lib/period'
+import { beforeWords, canShowHours, periodLabel } from '@/lib/period'
 import { cn } from '@/lib/utils'
 import type { Overview, Point } from '@/server/query'
 import { Change } from './change'
@@ -27,26 +28,30 @@ const LINES = [1, 0.75, 0.5, 0.25, 0]
 
 /** The headline numbers and their chart. Pick a number to draw it, point at a day to read it. */
 export function SiteChart({ overview, isStale, actions }: { overview: Overview | undefined; isStale: boolean; actions?: ReactNode }) {
-  const { period, change } = useReport()
+  const { period, interval: chosen, change } = useReport()
   const [metric, setMetric] = useState<Metric>('visitors')
   const series = overview?.series ?? []
   const before = overview?.previous?.series
-  const { index, setIndex, plot, bind, isNewTap } = useScrub(series.length, { last: overview?.current, keepsTap: true })
+  const { index, setIndex, plot, bind, isNewTap } = useScrub(series.length, { last: overview?.current, times: series.map(({ time }) => time), keepsTap: true })
   const point: Point | null = index === null ? null : (series[index] ?? null)
   const interval = overview?.interval ?? 'day'
 
   const current = overview?.current ?? null
+  /** Points after it are still to come. */
+  const newest = Math.max(0, current ?? series.length - 1)
   const isUnfinished = index !== null && index === current
-  const notes = overview && overview.interval !== 'hour' ? notesByPoint(overview) : new Map<number, string[]>()
+  /** More than two days of them: their labels are days, and each opens its own day. */
+  const isHoursOfDays = interval === 'hour' && series.length > 50
+  const notes = overview ? notesByPoint(overview) : new Map<number, string[]>()
   const note = index === null ? undefined : notes.get(index)?.join('. ')
   const values = series.map((p) => p[metric])
   const old = before?.map((p) => p[metric])
   const max = niceMax(Math.max(0, ...values, ...(old ?? [])))
   // An hour or a finished look at one day has nothing to open.
-  const canOpen = interval === 'day' || interval === 'month'
+  const canOpen = interval === 'day' || interval === 'month' || isHoursOfDays
   const open = () => {
     if (!point || !canOpen) return
-    const from = point.time
+    const from = point.time.slice(0, 10)
     const end = new Date(`${from}T00:00Z`)
     if (interval === 'month') end.setUTCMonth(end.getUTCMonth() + 1, 0)
     const to = end.toISOString().slice(0, 10)
@@ -84,8 +89,8 @@ export function SiteChart({ overview, isStale, actions }: { overview: Overview |
         </div>
       </div>
 
-      <div className="text-muted-foreground flex min-h-9 items-center justify-between gap-3 px-3 pt-3 text-xs">
-        <p aria-live="polite" className="min-w-0 truncate">
+      <div className="text-muted-foreground flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2 px-3 pt-3 text-xs sm:flex-nowrap">
+        <p aria-live="polite" className="max-w-full min-w-0 truncate max-sm:flex-1">
           {point ? (
             <span className="text-foreground font-medium">{pointLabel(point.time, interval, true)}</span>
           ) : (
@@ -95,12 +100,30 @@ export function SiteChart({ overview, isStale, actions }: { overview: Overview |
           {note && <span className="text-foreground ml-1.5">{note}</span>}
         </p>
         {before && (
-          <p className="mr-auto flex shrink-0 items-center gap-1.5">
+          <p className="flex shrink-0 items-center gap-1.5">
             <span aria-hidden className="bg-muted-foreground/60 h-0.5 w-4 rounded-full" />
             {beforeWords(period).name}
           </p>
         )}
-        {actions}
+        {/* On a phone the switch needs a line of its own, always, so nothing moves while you point. */}
+        <div className={cn('ml-auto flex shrink-0 items-center gap-3', canShowHours(period) && 'max-sm:w-full max-sm:justify-between')}>
+          {canShowHours(period) && (
+            <ToggleGroup
+              size="sm"
+              value={[chosen ?? 'day']}
+              onValueChange={([next]) => {
+                if (!next) return
+                setIndex(null)
+                change({ by: next === 'hour' ? 'hour' : undefined })
+              }}
+              aria-label="Steps of the chart"
+            >
+              <ToggleGroupItem value="day">Days</ToggleGroupItem>
+              <ToggleGroupItem value="hour">Hours</ToggleGroupItem>
+            </ToggleGroup>
+          )}
+          {actions}
+        </div>
       </div>
 
       <div className={cn('relative touch-pan-y px-3 pt-2 pb-1 transition-opacity duration-200', isStale && 'opacity-60')} {...bind}>
@@ -118,15 +141,19 @@ export function SiteChart({ overview, isStale, actions }: { overview: Overview |
               <div data-morph="site-chart" className="absolute inset-0" style={{ viewTransitionName: 'site-chart' }}>
                 <Plot values={values} before={old} max={max} current={current} index={index} className="size-full" />
               </div>
-              {overview.totals.pageviews === 0 && (
+              {overview.totals.visitors === 0 && overview.totals.pageviews === 0 && (
                 <p className="text-muted-foreground absolute inset-0 grid place-items-center">Nobody came by in this period</p>
               )}
               <Notes notes={notes} length={series.length} />
             </div>
             <div aria-hidden className="text-muted-foreground relative mt-7 ml-9 flex h-5 justify-between text-xs">
-              {ticks(series).map(({ at, time }, i) => (
-                <span key={time} className={cn('absolute -translate-x-1/2 whitespace-nowrap first:translate-x-0 last:-translate-x-full', i % 2 && 'hidden sm:block')} style={{ left: `${at * 100}%` }}>
-                  {pointLabel(time, interval)}
+              {(isHoursOfDays ? dayTicks(series) : ticks(series)).map(({ at, time }, i) => (
+                <span
+                  key={time}
+                  className={cn('absolute whitespace-nowrap', at === 0 ? 'translate-x-0' : at === 1 ? '-translate-x-full' : '-translate-x-1/2', i % 2 && 'hidden sm:block')}
+                  style={{ left: `${at * 100}%` }}
+                >
+                  {pointLabel(time, isHoursOfDays ? 'day' : interval)}
                 </span>
               ))}
             </div>
@@ -135,11 +162,11 @@ export function SiteChart({ overview, isStale, actions }: { overview: Overview |
               className="sr-only"
               aria-label="Read the chart"
               min={0}
-              max={Math.max(0, series.length - 1)}
-              value={index ?? series.length - 1}
+              max={newest}
+              value={index ?? newest}
               aria-valuetext={point ? `${pointLabel(point.time, interval, true)}: ${count(point[metric])} ${METRICS.find(([key]) => key === metric)![1].toLowerCase()}` : 'Whole period'}
               onChange={(event) => setIndex(Number(event.target.value))}
-              onFocus={() => setIndex(series.length - 1)}
+              onFocus={() => setIndex(series.length ? newest : null)}
               onKeyDown={(event) => event.key === 'Enter' && open()}
               onBlur={() => setIndex(null)}
             />
@@ -208,6 +235,12 @@ function Notes({ notes, length }: { notes: Map<number, string[]>; length: number
         <HugeiconsIcon icon={Flag02Icon} className="size-3.5" strokeWidth={2.2} />
     </Hint>
   ))
+}
+
+/** Where each day starts. */
+function dayTicks(series: Point[]) {
+  const last = series.length - 1
+  return series.flatMap(({ time }, i) => (i === 0 || time.slice(0, 10) !== series[i - 1]!.time.slice(0, 10) ? { at: i / last, time } : []))
 }
 
 function ticks(series: Point[]) {

@@ -14,10 +14,10 @@ export const Route = createFileRoute('/sites/$siteId/')({
   loaderDeps: ({ search }) => search,
   loader: async ({ context: { queryClient }, params: { siteId }, deps, cause }) => {
     const source = { site: siteId }
-    const { query, compare } = reportOf(deps)
+    const { query, compare, interval } = reportOf(deps)
     // The chart is waited for. The lists are asked for now, and fill in when they're there.
     for (const dimension of FIRST) void queryClient.prefetchQuery(panelQuery(source, query, dimension, compare))
-    const overview = overviewQuery(source, query, compare)
+    const overview = overviewQuery(source, query, compare, interval)
     if (shouldWait(cause, siteId)) await queryClient.ensureQueryData(overview)
     else void queryClient.prefetchQuery(overview)
   },

@@ -6,10 +6,12 @@ type Answered = Extract<SiteGlance, { overview: Overview }>
 /**
  * Puts every site on the same points, so one place on the shared timeline is one moment.
  * Sites can be in different time zones, and then one may have a day the others don't.
- * Times are compared as the sites' own clocks show them.
+ * Times are compared as the sites' own clocks show them, unless the period ends now: then a
+ * moment is the same one for all of them.
  */
 export function alignSites(sites: Answered[]) {
-  const key = ({ time }: Point) => time.slice(0, 16)
+  const isRolling = sites.some(({ overview }) => overview.isRolling)
+  const key = ({ time }: Point) => (isRolling ? new Date(time).toISOString() : time.slice(0, 16))
   const times = new Map(sites.flatMap(({ overview }) => overview.series.map((point) => [key(point), point.time])))
   const axis = [...times].sort(([a], [b]) => (a < b ? -1 : 1))
   const aligned = sites.map((site) => {

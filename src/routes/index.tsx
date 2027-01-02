@@ -12,7 +12,7 @@ import { SiteMark } from '@/components/site-mark'
 import { Slab } from '@/components/slab'
 import { Button, buttonVariants } from '@/components/ui/cubby-ui/button'
 import { Switch } from '@/components/ui/cubby-ui/switch/switch'
-import type { Interval, Overview } from '@/server/query'
+import type { Overview } from '@/server/query'
 import { alignSites } from '@/lib/align'
 import { useScrub } from '@/lib/chart'
 import { count, inWords, pointLabel } from '@/lib/format'
@@ -48,16 +48,18 @@ function Home() {
   const { times, sites, silent } = useMemo(() => {
     const answered = (data ?? []).filter((site) => site.overview !== null)
     const aligned = alignSites(answered)
+    const sites = aligned.sites.sort((a, b) => b.overview.totals.visitors - a.overview.totals.visitors)
     return {
-      times: aligned.times,
-      sites: aligned.sites.sort((a, b) => b.overview.totals.visitors - a.overview.totals.visitors),
+      // By the clock of the site that the earlier period is named by too (`pointedBefore`).
+      times: sites.find(({ overview }) => overview.previous)?.overview.series.map(({ time }) => time) ?? aligned.times,
+      sites,
       silent: (data ?? []).filter((site) => site.overview === null),
     }
   }, [data])
 
   const interval = sites[0]?.overview.interval ?? 'day'
   const newest = Math.max(-1, ...sites.map(({ overview }) => overview.current ?? times.length - 1))
-  const { index, setIndex, plot, bind } = useScrub(times.length, { last: newest })
+  const { index, setIndex, plot, bind } = useScrub(times.length, { last: newest, times })
   const pointed = index === null ? undefined : times[index]
   const isOpen = sites.some(({ overview }) => overview.current !== null)
   // The day or hour that is going on isn't over yet, so it can't be compared.
@@ -185,7 +187,7 @@ function Home() {
 }
 
 /** The dates all rows share, each under its own day. */
-function Dates({ times, interval, isOpen, className }: { times: string[]; interval: Interval; isOpen: boolean; className?: string }) {
+function Dates({ times, interval, isOpen, className }: { times: string[]; interval: Overview['interval']; isOpen: boolean; className?: string }) {
   const last = times.length - 1
   if (last < 1) return null
   return (
@@ -216,7 +218,7 @@ function Row({ site, index, max }: RowProps) {
   const isNew = status.lastEvent === null
   const isLast = lastSite() === site.id
   const values = overview.series.map((point) => point.visitors)
-  const notes = overview.interval === 'hour' ? new Map<number, string[]>() : notesByPoint(overview)
+  const notes = notesByPoint(overview)
   const note = index === null ? undefined : notes.get(index)?.join('. ')
   const open = (event: MouseEvent<HTMLElement>) => {
     rememberSite(site.id)

@@ -39,20 +39,26 @@ import {
   type Totals,
 } from './reports'
 import {
+  DAY,
   HOUR,
   MINUTE,
+  ROLLING,
   addDays,
   comparedRange,
   countDays,
   dayBounds,
   daysBetween,
   defaultInterval,
+  isRolling,
   localDate,
   localTime,
   resolvePeriod,
+  rollingWindow,
   startOf,
   type DateRange,
   type DateString,
+  type RollingPeriod,
+  type Window,
 } from './time'
 
 /** Reports that may wait for each other, over all share links of a site. */
@@ -367,6 +373,7 @@ export class Site extends DurableObject {
 
   /** The days of a period, in the site's time zone. "All" starts with the first visit. */
   range(period: Period): DateRange {
+    if (isRolling(period)) return this.#daysOf(rollingWindow(period, Date.now()))
     const today = localDate(Date.now(), this.#configured().timeZone)
     return resolvePeriod(period, today, this.#firstDay())
   }
@@ -380,57 +387,89 @@ export class Site extends DurableObject {
     compare,
     interval: wanted,
   }: z.infer<typeof OverviewInput>): Promise<Overview> {
+    if (isRolling(query.period)) return this.#rollingOverview(query.period, query.filters, compare)
     const range = this.range(query.period)
     const interval = wanted ?? defaultInterval(range)
     const reports = this.#reports()
     const previous = this.#before(range, compare, interval)
     const currencies = await reports.total(range, 'currency', query.filters)
     const numbers = await this.#numbers(reports, range, interval, query.filters)
+    const earlier =
+      previous &&
+      (await this.#numbers(reports, previous, interval, query.filters, this.#untilNow(range)))
     return {
       ...range,
       interval,
+      isRolling: false,
       ...numbers,
       current: this.#current(range, interval, numbers.series),
-      revenue: [...currencies]
-        .map(([currency, sums]) => ({
-          currency,
-          amount: sums.revenue ?? 0,
-          count: sums.events ?? 0,
-        }))
-        .sort((a, b) => b.count - a.count),
+      revenue: toRevenue(currencies),
       notes: this.notes(range),
-      previous: previous && {
-        ...previous,
-        ...(await this.#numbers(
-          reports,
-          previous,
-          interval,
-          query.filters,
-          this.#untilNow(range),
-        )),
-      },
+      previous: previous &&
+        earlier && {
+          ...previous,
+          totals: earlier.totals,
+          series: interval === 'hour' ? pairHours(numbers.series, earlier.series) : earlier.series,
+        },
+    }
+  }
+
+  async #rollingOverview(
+    period: RollingPeriod,
+    filters: Filter[],
+    compare: Compare,
+  ): Promise<Overview> {
+    const { points, step, interval } = ROLLING[period]
+    const { timeZone } = this.#configured()
+    const reports = this.#reports()
+    const window = rollingWindow(period, Date.now())
+    const before = this.#windowBefore(window, period, compare)
+    // The chart has the period before in full, and its totals stop where this one has got to.
+    const numbers = async (part: Window) => {
+      const whole = { start: part.start, end: part.start + points * step }
+      const rows = new Map((await reports.window(whole, 'hour', filters, step)).map((row) => [Number(row.value), row]))
+      return {
+        totals: toMetrics((await reports.total(part, 'total', filters)).get('')),
+        series: Array.from({ length: points }, (_, i): Point => ({
+          time: localTime(part.start + i * step, timeZone).toString({ timeZoneName: 'never', smallestUnit: 'minute' }),
+          visitors: rows.get(i)?.visitors ?? 0,
+          sessions: rows.get(i)?.sessions ?? 0,
+          pageviews: rows.get(i)?.pageviews ?? 0,
+        })),
+      }
+    }
+    return {
+      ...this.#daysOf(window),
+      interval,
+      isRolling: true,
+      ...(await numbers(window)),
+      current: points - 1,
+      revenue: toRevenue(await reports.total(window, 'currency', filters)),
+      notes: this.notes(this.#daysOf(window)),
+      previous: before && { ...this.#daysOf(before), ...(await numbers(before)) },
     }
   }
 
   async breakdown(input: z.infer<typeof BreakdownInput>): Promise<Breakdown> {
     const { query, dimension, compare } = input
-    const range = this.range(query.period)
+    const { period, filters } = query
     const reports = this.#reports()
-    const current = await reports.total(range, dimension, query.filters)
-    const before = this.#before(range, compare)
-    const previous =
-      before && (await reports.total(before, dimension, query.filters, this.#untilNow(range)))
+    const range = this.#span(period)
+    const before = 'start' in range ? this.#windowBefore(range, period, compare) : this.#before(range, compare)
+    const until = 'start' in range ? undefined : this.#untilNow(range)
+    const current = await reports.total(range, dimension, filters)
+    const previous = before && (await reports.total(before, dimension, filters, until))
     const all = toBreakdown(current, previous)
     const rows = input.search ? all.filter(({ value }) => matches(dimension, value, input.search)) : all
     return { rows: rows.slice(input.offset, input.offset + input.limit), total: rows.length }
   }
 
   properties({ query, event }: z.infer<typeof PropertiesInput>): Promise<PropertyBreakdown> {
-    return this.#reports().properties(this.range(query.period), event, query.filters)
+    return this.#reports().properties(this.#span(query.period), event, query.filters)
   }
 
   async vitals({ query }: z.infer<typeof VitalsInput>): Promise<Vitals> {
-    return toVitals(await this.#reports().total(this.range(query.period), 'vital', query.filters))
+    return toVitals(await this.#reports().total(this.#span(query.period), 'vital', query.filters))
   }
 
   live(): Live {
@@ -485,16 +524,15 @@ export class Site extends DurableObject {
 
   /** Events as they came in, oldest first. `after` is the id of the last one you have. */
   exportEvents(query: Query, after: number, limit: number) {
-    const range = this.range(query.period)
-    const { timeZone } = this.#configured()
+    const { start, end } = this.#bounds(query.period)
     return this.ctx.storage.sql
       .exec<Record<(typeof EXPORT_COLUMNS)[number], string | number | null>>(
         // Both tables have an id. The other names are in one of them.
         `SELECT e.id, ${EXPORT_COLUMNS.slice(1).join(', ')}
          FROM events e JOIN sessions s ON s.id = e.session
          WHERE e.id >= ? AND e.id < ? ORDER BY e.id LIMIT ?`,
-        Math.max(after + 1, dayBounds(range.from, timeZone).start * 1000),
-        dayBounds(range.to, timeZone).end * 1000,
+        Math.max(after + 1, start * 1000),
+        end * 1000,
         limit,
       )
       .toArray()
@@ -615,6 +653,34 @@ export class Site extends DurableObject {
       .exec<{ id: number | null }>('SELECT MIN(id) AS id FROM sessions')
       .one().id
     return localDate(first ? first / 1000 : Date.now(), timeZone)
+  }
+
+  /** The days of a period, or the stretch of time when it isn't made of days. */
+  #span(period: Period): DateRange | Window {
+    return isRolling(period) ? rollingWindow(period, Date.now()) : this.range(period)
+  }
+
+  #bounds(period: Period): Window {
+    const span = this.#span(period)
+    if ('start' in span) return span
+    const { timeZone } = this.#configured()
+    return { start: dayBounds(span.from, timeZone).start, end: dayBounds(span.to, timeZone).end }
+  }
+
+  #daysOf({ start, end }: Window): DateRange {
+    const { timeZone } = this.#configured()
+    return { from: localDate(start, timeZone), to: localDate(end - 1, timeZone) }
+  }
+
+  /** As #before, for a stretch of time. A year is 364 days here, so it's the same weekday. */
+  #windowBefore({ start, end }: Window, period: Period, compare: Compare): Window | null {
+    if (!compare || !isRolling(period)) return null
+    const { points, step } = ROLLING[period]
+    const back = compare === 'year' ? 364 * DAY : points * step
+    const first = this.ctx.storage.sql
+      .exec<{ id: number | null }>('SELECT MIN(id) AS id FROM sessions')
+      .one().id
+    return first !== null && start - back >= first / 1000 ? { start: start - back, end: end - back } : null
   }
 
   /** Null when it starts before the first visit: a part of a period compares with nothing. */
@@ -738,6 +804,28 @@ export const EXPORT_COLUMNS = [
 /** Visits longer than 6 hours are rare, and this keeps the live view from reading all day. */
 function liveBounds(now: number): [number, number] {
   return [(now - 6 * HOUR) * 1000, now - LIVE_WINDOW]
+}
+
+/**
+ * Gives each hour the one it's compared with: the same hour of the same day, counted from the
+ * start. Days of 23 or 25 hours would otherwise shift all hours after them. An hour that didn't
+ * exist back then gets the one before it.
+ */
+function pairHours(series: Point[], earlier: Point[]): Point[] {
+  const keys = (points: Point[]) => {
+    const days = [...new Set(points.map(({ time }) => time.slice(0, 10)))]
+    return points.map(({ time }) => `${days.indexOf(time.slice(0, 10))} ${time.slice(11, 16)}`)
+  }
+  const known = new Map<string, Point>()
+  for (const [i, key] of keys(earlier).entries()) if (!known.has(key)) known.set(key, earlier[i]!)
+  let last = earlier[0]!
+  return keys(series).map((key) => (last = known.get(key) ?? last))
+}
+
+function toRevenue(currencies: Totals): Overview['revenue'] {
+  return [...currencies]
+    .map(([currency, sums]) => ({ currency, amount: sums.revenue ?? 0, count: sums.events ?? 0 }))
+    .sort((a, b) => b.count - a.count)
 }
 
 function insert(sql: SqlStorage, table: 'sessions' | 'events' | 'uptime' | 'outages', row: Row) {

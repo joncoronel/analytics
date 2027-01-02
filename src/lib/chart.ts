@@ -84,6 +84,8 @@ const STEADY = 8
 
 type ScrubOptions = {
   last?: number | null
+  /** What each point is about. When points move along, the picked one stays itself, or is let go. */
+  times?: string[]
   keepsTap?: boolean
   /** Points are bars side by side, and not places on a line from edge to edge. */
   isBars?: boolean
@@ -96,9 +98,11 @@ type ScrubOptions = {
  * A finger sliding sideways reads like a mouse does, and lets go when it lifts. With
  * `keepsTap`, a tap picks a point that stays until the next tap somewhere else.
  */
-export function useScrub(length: number, { last, keepsTap = false, isBars = false }: ScrubOptions = {}) {
-  const [picked, setIndex] = useState<number | null>(null)
-  const index = picked !== null && picked < length ? picked : null
+export function useScrub(length: number, { last, times, keepsTap = false, isBars = false }: ScrubOptions = {}) {
+  const [picked, setPicked] = useState<{ index: number; time?: string } | null>(null)
+  const setIndex = (next: number | null) => setPicked(next === null ? null : { index: next, time: times?.[next] })
+  const found = !picked ? -1 : picked.time !== undefined && times ? times.indexOf(picked.time) : picked.index
+  const index = found >= 0 && found < length ? found : null
   const plot = useRef<HTMLDivElement>(null)
   /** This tap picked another point, so it only reads and opens nothing. */
   const isNewTap = useRef(false)
