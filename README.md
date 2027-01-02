@@ -34,6 +34,26 @@ Properties are texts, numbers, and true or false. Anything else is left out.
 
 Open your site once with `?stats=off` to leave your own visits out in that browser, and with `?stats=on` to count them again. When your app shows a missing page without a 404 status, call `window.stats?.track('404')` there.
 
+### At the site's own address
+
+Some blockers stop every script from another domain. So let the script and its messages go through the site itself, under `/hi_/`. (The underscore keeps it apart from GitHub names, which are addresses on skillpeep.dev.) The script then sends to `/hi_/e` by itself:
+
+```html
+<script defer src="/hi_/a.js" data-site="SITE_ID"></script>
+```
+
+**Sites in the same Cloudflare account:** add a line to `triggers` in `cloudflare.config.ts`, such as `triggers.fetch({ pattern: 'example.com/hi_/*', zone: 'example.com' })`, and deploy before you change the tag. Cloudflare sends that path straight here, and the rest of the site stays where it is. A site that also answers at `www.` needs a second line.
+
+**Other sites**, such as on Vercel, pass the messages on from their server:
+
+1. Choose a long random key. Set it as the secret `FORWARD_KEY` of this Worker, and as a secret of the site. Deploys keep it. It isn't in `cloudflare.config.ts`, as only these sites need it.
+2. At `/hi_/a.js`, give what `https://YOUR-HOST/s.js` gives.
+3. At `/hi_/e`, send the body on to `https://YOUR-HOST/api/track?site=SITE_ID`, with the visitor's `origin` and `user-agent`, the key as `x-forward-key`, and who it is: `x-visitor-ip`, `x-visitor-country` (a code), `x-visitor-region` and `x-visitor-city` (encoded as in a URL). Give back the answer.
+
+Cubby UI has both for Next.js: `app/hi_/e/route.ts` and a rewrite in `next.config.mjs`. Vercel gives regions as codes, so they show as "Austin, TX, US".
+
+`/hi_/a.js` is a rule in `public/_redirects`, which works when deployed and with `pnpm preview`, but not with `pnpm dev`.
+
 ## How it counts
 
 - A visitor is a hash of the IP address, the browser's user agent and a salt that changes at midnight. There are no cookies, and neither input is stored. The salts of the last two days are kept. Cloudflare can restore a database to any moment in the last 30 days, so older ones are gone for good after that. Someone who comes back another day is a new visitor.
@@ -66,7 +86,7 @@ Scripts and agents can use the API in `src/server/api.ts` with an Access service
 
 - `public/s.js`: the tracking script
 - `src/server/route.ts`: who answers a request, and who may ask
-- `src/server/track.ts`: checks and cleans events
+- `src/server/track.ts`: checks and cleans events. `visitor.ts` tells who sent them
 - `src/server/site.ts`: one site's database. `reports.ts` adds it up
 - `src/server/registry.ts`: the sites, their settings and share links
 - `src/server/jobs.ts`: summaries, reports and alerts, every 5 minutes

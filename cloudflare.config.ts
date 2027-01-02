@@ -30,6 +30,11 @@ export default defineConfig({
       Site: exports.durableObject({ storage: 'sqlite' }),
       Registry: exports.durableObject({ storage: 'sqlite' }),
     },
-    triggers: [triggers.scheduled({ schedule: '*/5 * * * *' })],
+    triggers: [
+      triggers.scheduled({ schedule: '*/5 * * * *' }),
+      // Sites that track at their own address, so blockers leave it alone (README.md). Only
+      // these paths come here. The rest of the site stays with whoever answers it now.
+      triggers.fetch({ pattern: 'skillpeep.dev/hi_/*', zone: 'skillpeep.dev' }),
+    ],
   },
 })

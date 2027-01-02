@@ -1,5 +1,6 @@
 // The tracking script. Put it on every page of a site with:
 //   <script defer src="https://YOUR-ANALYTICS-HOST/s.js" data-site="SITE-ID"></script>
+// or from the site's own address, which blockers leave alone (README.md).
 //
 // By itself it counts page views, time and scrolling on a page, clicks on links to other
 // sites, downloads, missing pages and how fast pages load. Your own events:
@@ -27,7 +28,9 @@
     // No storage here, so there's no choice to remember either.
   }
 
-  const url = `${new URL(script.src).origin}/api/track?site=${site}`
+  // At a site's own address the script is /hi_/a.js, and its messages go to /hi_/e.
+  const path = new URL(script.src).pathname === '/s.js' ? '/api/track' : 'e'
+  const url = new URL(`${path}?site=${site}`, script.src).href
 
   // Sent as plain text, which spares a CORS preflight for every visitor. `keepalive`
   // lets it finish when the page closes. The id makes a second try count once.

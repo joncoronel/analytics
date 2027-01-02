@@ -14,6 +14,7 @@ export default defineConfig({
           ACCESS_TEAM: 'https://team.test',
           ACCESS_AUDIENCE: 'the-app',
           EMAIL_FROM: 'stats@example.com',
+          FORWARD_KEY: 'the-key',
         },
         durableObjects: {
           SITE: { className: 'Site', useSQLite: true },
